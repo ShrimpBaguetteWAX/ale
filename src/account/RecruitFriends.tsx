@@ -152,7 +152,7 @@ export function RecruitFriends({
             </svg>
           </span>
           <b>No manual claim necessary</b>
-          <span>{phone ? 'Straight into your gems' : 'Lands in your gems the moment they buy.'}</span>
+          <span>Added to your balance the moment they buy.</span>
         </div>
         <div className="recruit__perk">
           <span className="recruit__ic">
