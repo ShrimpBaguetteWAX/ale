@@ -151,7 +151,7 @@ export function RecruitFriends({
               <path d="M13 3L5 14h6l-1 7 8-11h-6l1-7z" />
             </svg>
           </span>
-          <b>Nothing to claim</b>
+          <b>No manual claim necessary</b>
           <span>{phone ? 'Straight into your gems' : 'Lands in your gems the moment they buy.'}</span>
         </div>
         <div className="recruit__perk">
