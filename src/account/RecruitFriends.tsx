@@ -86,7 +86,7 @@ export function RecruitFriends({
         <div className="recruit__pitch">
           <div className="recruit__kick">Recruit a Friend</div>
           <h2 className="recruit__headline">
-            Earn <em>10%</em> of every gem{phone ? ' ' : <br />}your friends buy
+            Earn <em>10%</em> of all gems{phone ? ' ' : <br />}your friends buy
           </h2>
           <p className="recruit__lead">
             {phone
