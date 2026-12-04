@@ -116,7 +116,6 @@ export function DeskAccount({
             >
               {key === 'recruit' && <img className="tabs__rafic" src={RECRUIT_ICON} alt="" />}
               {label}
-              {key === 'recruit' && <span className="tabs__raf">10%</span>}
               {key === 'avatar' && ready.length > 0 && (
                 <span className="prew__tabdot" aria-label="Avatars to claim" />
               )}
