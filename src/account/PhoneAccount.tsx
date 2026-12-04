@@ -20,18 +20,21 @@ import {
 import { STAT_GROUP_ORDER, prettyStat, statGroup, statIconFor } from '@/account/stats'
 import { StatBoardSheet } from '@/account/StatLeaderboard'
 import { PhoneAutoSign } from '@/components/AutoSign'
+import { RecruitFriends } from '@/account/RecruitFriends'
 import { BottomSheet } from '@/components/BottomSheet'
 import { GameImg } from '@/components/GameImg'
 import { formatCompact, formatNumber, formatStat } from '@/format'
 import { asset } from '@/assets'
 
-export type AccountTab = 'avatar' | 'cpu' | 'autosign' | 'stats'
+export type AccountTab = 'avatar' | 'cpu' | 'autosign' | 'stats' | 'recruit'
 
 const TABS: [AccountTab, string][] = [
   ['avatar', 'Avatar'],
   ['cpu', 'CPU'],
   ['autosign', 'Auto-sign'],
   ['stats', 'Stats'],
+  /* Five tabs on a phone's width: the short name. */
+  ['recruit', 'Recruit'],
 ]
 
 const UNKNOWN_AVATAR = asset('/assets/avatar/unknown.webp')
@@ -160,6 +163,7 @@ export function PhoneAccount({
       )}
       {tab === 'autosign' && <PhoneAutoSign />}
       {tab === 'stats' && <PhoneStats player={player} />}
+      {tab === 'recruit' && <RecruitFriends player={player} phone />}
 
       {tagOpen && (
         <TagSheet

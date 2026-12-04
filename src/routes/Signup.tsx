@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { Link, Navigate } from 'react-router-dom'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
+import { captureRef, clearRef, isWaxName } from '@/recruit/ref'
+import { lookupRecruiter } from '@/recruit/queries'
 import { useGame } from '@/state/useGame'
 import { showToast } from '@/components/toasts'
-import { GameLogo } from '@/components/GameLogo'
 import { SwitchWallet } from '@/components/SwitchWallet'
 import { readableError } from '@/wharf/errors'
 import {
@@ -14,7 +15,6 @@ import {
   validatePlayertag,
 } from '@/wharf/actions'
 import { settle } from '@/wharf/settle'
-import { fetchSignupStat } from '@/chain/queries'
 import { NUM_LOCALE } from '@/format'
 import { asset, artSet } from '@/assets'
 
@@ -46,9 +46,25 @@ export default function Signup() {
   /* The world behind the greeting: one of the six, a different one each visit. */
   const [world] = useState(() => WORLDS[Math.floor(Math.random() * WORLDS.length)])
 
+  /*
+     The recruiter. From an invite link it is locked in — kept in storage
+     before the redirect to Connect below, which drops the query string. With
+     no link the player may type one, or leave it empty.
+  */
+  const [params] = useSearchParams()
+  const [linked] = useState(() => captureRef(params))
+  const [typed, setTyped] = useState('')
+  const recruiter = linked ?? typed.trim().toLowerCase()
+  const recruiterCheck = useRecruiterCheck(recruiter, account)
+
   useEffect(() => {
     document.title = 'Become a trainer | Alien Legends'
   }, [])
+
+  /* Already a trainer: whatever link brought them here has nothing left to do. */
+  useEffect(() => {
+    if (player) clearRef()
+  }, [player])
 
   if (!account) return <Navigate to="/connect" replace />
   if (player) return <Navigate to="/map" replace />
@@ -63,16 +79,16 @@ export default function Signup() {
     setError(null)
     try {
       await paySignupFee(session, config)
+      /*
+         The transfer went through, so the fee is paid: move on now. Waiting
+         to read the signupstat row back left players stranded on step 1,
+         because a busy node answers that read empty rather than failing.
+         The read still happens, in the background, only to confirm.
+      */
+      useGame.setState({ signupPending: true })
       showToast('Fee received. Now pick your trainer name.')
-      // The transfer's side effects need a block to land before the
-      // signupstat row is readable, so poll briefly instead of guessing.
-      for (let i = 0; i < 6; i++) {
-        await new Promise((r) => setTimeout(r, 700))
-        const stat = await fetchSignupStat(account, true)
-        if (stat) break
-      }
-      await refreshPlayer({ force: true })
       settle(DIRTIES.paySignupFee)
+      void refreshPlayer({ force: true })
     } catch (err) {
       setError(readableError(err))
     } finally {
@@ -85,12 +101,17 @@ export default function Signup() {
     setTouched(true)
     const invalid = validatePlayertag(tag)
     if (invalid) return
+    /* A typed recruiter has to check out; a link's that doesn't is dropped rather than blocking the signup. */
+    if (!linked && recruiter && recruiterCheck.state !== 'ok') return
+    const recruitedBy = recruiterCheck.state === 'ok' ? recruiter : undefined
 
     setBusy('signup')
     setError(null)
     try {
-      await signup(session, tag.trim())
-      for (let i = 0; i < 8; i++) {
+      await signup(session, tag.trim(), recruitedBy)
+      clearRef()
+      /* Up to ~20 s: a node answering empty under load would otherwise leave the new trainer on this step. */
+      for (let i = 0; i < 28; i++) {
         await new Promise((r) => setTimeout(r, 700))
         await refreshPlayer({ force: true })
         if (useGame.getState().player) break
@@ -120,7 +141,8 @@ export default function Signup() {
 
       <div className="arrive__col">
         <Link to="/" className="arrive__logo">
-          <GameLogo />
+          {/* Still here: the sparks belong to the landing, and sat off the wordmark on this layout. */}
+          <img src={asset('/assets/logo.webp')} alt="Alien Legends" width={337} height={152} decoding="async" />
         </Link>
 
         <div className="arrive__kicker">{paid ? 'Registered · one step left' : 'Welcome, trainer'}</div>
@@ -148,6 +170,11 @@ export default function Signup() {
               <b>{config ? config.start_action_points.toLocaleString(NUM_LOCALE) : '—'}</b> energy to start
             </span>
             <span className="arrive__perk">A random planet</span>
+            {linked && (
+              <span className="arrive__perk">
+                Invited by <b>{recruiterCheck.playertag || linked}</b>
+              </span>
+            )}
           </div>
         )}
 
@@ -223,7 +250,59 @@ export default function Signup() {
                 </b>
               </span>
             </label>
-            <button type="submit" className="btn btn--primary btn--block arrive__btn" disabled={busy !== null || blocked}>
+            {linked ? (
+              <div className="arrive__field">
+                <span>Recruited by</span>
+                <div className="arrive__locked">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="5" y="11" width="14" height="9" rx="2" />
+                    <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+                  </svg>
+                  <b>{recruiterCheck.playertag || linked}</b>
+                  {recruiterCheck.playertag && <span className="mono">{linked}</span>}
+                </div>
+                <span className={`arrive__count${recruiterCheck.problem ? ' is-error' : ''}`}>
+                  <span>
+                    {recruiterCheck.problem
+                      ? `${recruiterCheck.problem}, so you will sign up without a recruiter.`
+                      : 'From your invite link · saved with your trainer for good'}
+                  </span>
+                </span>
+              </div>
+            ) : (
+              <label className="arrive__field">
+                <span>Recruited by · optional</span>
+                <input
+                  className="arrive__input arrive__input--quiet"
+                  value={typed}
+                  onChange={(e) => setTyped(e.target.value)}
+                  placeholder="A friend's wallet, e.g. abcde.wam"
+                  maxLength={12}
+                  autoComplete="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  aria-invalid={!!recruiterCheck.problem}
+                  disabled={busy !== null}
+                />
+                <span className={`arrive__count${recruiterCheck.problem ? ' is-error' : ''}`}>
+                  <span>
+                    {recruiterCheck.problem ??
+                      (recruiterCheck.state === 'checking'
+                        ? 'Looking for that trainer…'
+                        : recruiterCheck.state === 'ok'
+                          ? `${recruiterCheck.playertag || recruiter} will be your recruiter · can't be changed later`
+                          : 'Leave it empty if nobody sent you')}
+                  </span>
+                </span>
+              </label>
+            )}
+            <button
+              type="submit"
+              className="btn btn--primary btn--block arrive__btn"
+              disabled={
+                busy !== null || blocked || (!linked && !!recruiter && recruiterCheck.state !== 'ok')
+              }
+            >
               {busy === 'signup' && <span className="spinner" />}
               {busy === 'signup' ? 'Landing' : 'Land on your planet'}
             </button>
@@ -239,6 +318,50 @@ export default function Signup() {
       </div>
     </div>
   )
+}
+
+/**
+ * Whether a recruiter wallet will be accepted, checked the way the contract
+ * checks it: a WAX name, not the new player's own, and a signed-up player.
+ * Asked a moment after typing stops, so each keystroke is not a read.
+ */
+function useRecruiterCheck(
+  recruiter: string,
+  account: string | null | undefined,
+): { state: 'none' | 'checking' | 'ok' | 'bad'; playertag: string; problem: string | null } {
+  const [found, setFound] = useState<{ wallet: string; playertag: string | null } | null>(null)
+
+  const shapeProblem = !recruiter
+    ? null
+    : !isWaxName(recruiter)
+      ? 'That is not a WAX wallet name'
+      : recruiter === account
+        ? 'You cannot recruit yourself'
+        : null
+
+  useEffect(() => {
+    if (!recruiter || shapeProblem) return
+    let cancelled = false
+    const timer = setTimeout(() => {
+      lookupRecruiter(recruiter)
+        .then((r) => {
+          if (!cancelled) setFound({ wallet: recruiter, playertag: r ? r.playertag || recruiter : null })
+        })
+        .catch(() => {
+          /* Unreadable right now: say nothing rather than call a real trainer missing. */
+        })
+    }, 400)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [recruiter, shapeProblem])
+
+  if (!recruiter) return { state: 'none', playertag: '', problem: null }
+  if (shapeProblem) return { state: 'bad', playertag: '', problem: shapeProblem }
+  if (found?.wallet !== recruiter) return { state: 'checking', playertag: '', problem: null }
+  if (found.playertag === null) return { state: 'bad', playertag: '', problem: 'No trainer has that wallet' }
+  return { state: 'ok', playertag: found.playertag, problem: null }
 }
 
 /* The six worlds a new trainer can land on, as the map's own artwork names them. */

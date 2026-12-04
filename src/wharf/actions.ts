@@ -33,11 +33,17 @@ export function paySignupFee(session: Session, config: GameConfig) {
  * `playertag` must be 4-12 characters — the contract asserts
  * `length() <= 12 && length() > 3`.
  */
-export function signup(session: Session, playertag: string) {
+/**
+ * Create the player. `recruited_by` is optional in the ABI (`name$`), so it
+ * is only sent when there is one; the contract stores `none` otherwise.
+ */
+export function signup(session: Session, playertag: string, recruitedBy?: string) {
   const action: ActionInput = {
     account: CONTRACTS.players,
     name: 'signup',
-    data: { wallet: String(session.actor), playertag },
+    data: recruitedBy
+      ? { wallet: String(session.actor), playertag, recruited_by: recruitedBy }
+      : { wallet: String(session.actor), playertag },
   }
   return transact(session, [action])
 }

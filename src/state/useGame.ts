@@ -136,7 +136,8 @@ export const useGame = create<GameState>((set, get) => ({
     const session = await login()
     if (!session) return
     void syncAutoSign(session)
-    set({ session, account: String(session.actor), playerLoaded: false })
+    /* A new wallet starts unpaid: `signupPending` is kept once seen, so it must not carry over. */
+    set({ session, account: String(session.actor), playerLoaded: false, signupPending: false })
     await get().refreshPlayer({ force: true })
   },
 
@@ -182,7 +183,13 @@ export const useGame = create<GameState>((set, get) => ({
     set({
       player: null,
       playerLoaded: true,
-      signupPending: !!stat,
+      /*
+         Once paid, paid: a busy node answers this read empty rather than
+         failing, and that must not send a player back to the fee. Safe to
+         keep, because only `signup` erases the row — and it creates the
+         player in the same action, which the branch above picks up.
+      */
+      signupPending: !!stat || get().signupPending,
       whitelisted,
     })
   },

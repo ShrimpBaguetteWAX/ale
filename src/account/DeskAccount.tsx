@@ -22,6 +22,7 @@ import { StatBoard } from '@/account/StatLeaderboard'
 import { fetchAllPlayerStats, rankBy } from '@/account/statboard'
 import { Ring, TrackIcon, type AccountTab } from '@/account/PhoneAccount'
 import { DeskAutoSign, useAutoSign } from '@/components/AutoSign'
+import { RecruitFriends } from '@/account/RecruitFriends'
 import { GameImg } from '@/components/GameImg'
 import { useChainQuery } from '@/chain/useChainQuery'
 import { landId } from '@/chain/landId'
@@ -36,6 +37,7 @@ const TABS: [AccountTab, string][] = [
   ['cpu', 'CPU'],
   ['autosign', 'Auto-sign'],
   ['stats', 'Stats'],
+  ['recruit', 'Recruit a Friend'],
 ]
 
 const UNKNOWN_AVATAR = asset('/assets/avatar/unknown.webp')
@@ -125,6 +127,7 @@ export function DeskAccount({
         )}
         {tab === 'autosign' && <DeskAutoSign state={autoSign} />}
         {tab === 'stats' && <DeskStats player={player} />}
+        {tab === 'recruit' && <RecruitFriends player={player} phone={false} />}
       </div>
     </div>
   )

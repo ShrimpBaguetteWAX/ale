@@ -65,7 +65,7 @@ import { DeskAccount } from '@/account/DeskAccount'
  * shows the rest with the number still to reach.
  */
 
-type Tab = 'avatar' | 'mining' | 'cpu' | 'autosign' | 'stats' | Currency
+type Tab = 'avatar' | 'mining' | 'cpu' | 'autosign' | 'stats' | 'recruit' | Currency
 
 /**
  * Which half of the old account screen this is.
@@ -94,6 +94,7 @@ const SECTION_TABS: Record<Section, [Tab, string][]> = {
     ['cpu', 'CPU'],
     ['autosign', 'Auto-sign'],
     ['stats', 'Stats'],
+    ['recruit', 'Recruit a Friend'],
   ],
 }
 type Busy =
@@ -385,7 +386,7 @@ export default function Profile({ section = 'account' }: { section?: Section }) 
       {(phoneAccount || deskAccount) && (
         <AccountFor
           phone={phoneAccount}
-          tab={(['avatar', 'cpu', 'autosign', 'stats'].includes(tab) ? tab : 'avatar') as AccountTab}
+          tab={(['avatar', 'cpu', 'autosign', 'stats', 'recruit'].includes(tab) ? tab : 'avatar') as AccountTab}
           onTab={setTab}
           player={player}
           board={board}
