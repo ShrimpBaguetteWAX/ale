@@ -22,7 +22,7 @@ import { StatBoard } from '@/account/StatLeaderboard'
 import { fetchAllPlayerStats, rankBy } from '@/account/statboard'
 import { Ring, TrackIcon, type AccountTab } from '@/account/PhoneAccount'
 import { DeskAutoSign, useAutoSign } from '@/components/AutoSign'
-import { RecruitFriends } from '@/account/RecruitFriends'
+import { RecruitFriends, earnedFrom, useRecruits } from '@/account/RecruitFriends'
 import { GameImg } from '@/components/GameImg'
 import { useChainQuery } from '@/chain/useChainQuery'
 import { landId } from '@/chain/landId'
@@ -83,6 +83,9 @@ export function DeskAccount({
 }) {
   const ready = claimableAvatars(board)
   const autoSign = useAutoSign()
+  /* Read once: the card's "Earned from friends" and the Recruit tab both show it. */
+  const recruits = useRecruits(player.wallet)
+  const earned = recruits.data?.reduce((n, r) => n + earnedFrom(r), 0)
 
   return (
     <div className="dacc">
@@ -93,6 +96,7 @@ export function DeskAccount({
         canAct={canAct}
         cpu={cpu}
         autoSign={autoSign.live.length}
+        earned={earned}
         onTag={onTag}
         onDisconnect={onDisconnect}
       />
@@ -105,10 +109,11 @@ export function DeskAccount({
               key={key}
               role="tab"
               aria-selected={tab === key}
-              className="tabs__tab"
+              className={`tabs__tab${key === 'recruit' ? ' tabs__tab--raf' : ''}`}
               onClick={() => onTab(key)}
             >
               {label}
+              {key === 'recruit' && <span className="tabs__raf">10%</span>}
               {key === 'avatar' && ready.length > 0 && (
                 <span className="prew__tabdot" aria-label="Avatars to claim" />
               )}
@@ -127,7 +132,7 @@ export function DeskAccount({
         )}
         {tab === 'autosign' && <DeskAutoSign state={autoSign} />}
         {tab === 'stats' && <DeskStats player={player} />}
-        {tab === 'recruit' && <RecruitFriends player={player} phone={false} />}
+        {tab === 'recruit' && <RecruitFriends player={player} phone={false} recruits={recruits} />}
       </div>
     </div>
   )
@@ -142,6 +147,7 @@ function IdentityCard({
   canAct,
   cpu,
   autoSign,
+  earned,
   onTag,
   onDisconnect,
 }: {
@@ -152,6 +158,8 @@ function IdentityCard({
   cpu: { config?: CpuConfig; usage?: CpuUsage; account?: AccountCpu }
   /** How many kinds of action sign by themselves, as saved. */
   autoSign: number
+  /** Gems Recruit a Friend has paid in the past year; undefined while it is read. */
+  earned?: number
   onTag: (tag: string) => void
   onDisconnect: () => void
 }) {
@@ -270,6 +278,10 @@ function IdentityCard({
             </span>{' '}
             · <span className="mono">{landId(player.x, player.y)}</span>
           </dd>
+        </div>
+        <div>
+          <dt>Earned from friends</dt>
+          <dd className="mono dacc__earned">{earned === undefined ? '…' : `${formatNumber(earned)} gems`}</dd>
         </div>
         <div>
           <dt>Free CPU claims</dt>

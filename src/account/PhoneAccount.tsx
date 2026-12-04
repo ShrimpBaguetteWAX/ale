@@ -129,7 +129,7 @@ export function PhoneAccount({
             key={key}
             role="tab"
             aria-selected={tab === key}
-            className="prew__tab"
+            className={`prew__tab${key === 'recruit' ? ' prew__tab--raf' : ''}`}
             onClick={() => onTab(key)}
           >
             {label}
