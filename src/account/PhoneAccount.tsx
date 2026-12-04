@@ -37,6 +37,8 @@ const TABS: [AccountTab, string][] = [
   ['recruit', 'Recruit'],
 ]
 
+/* Recruit a Friend's own mark: you and a friend ("Duo", mockups/raf-icons.html). */
+const RECRUIT_ICON = asset('/assets/icons/recruit.svg')
 const UNKNOWN_AVATAR = asset('/assets/avatar/unknown.webp')
 
 /**
@@ -132,6 +134,7 @@ export function PhoneAccount({
             className={`prew__tab${key === 'recruit' ? ' prew__tab--raf' : ''}`}
             onClick={() => onTab(key)}
           >
+            {key === 'recruit' && <img className="prew__rafic" src={RECRUIT_ICON} alt="" />}
             {label}
             {key === 'avatar' && ready.length > 0 && (
               <span className="prew__tabdot" aria-label="Avatars to claim" />

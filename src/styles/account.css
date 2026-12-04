@@ -3959,3 +3959,14 @@ button.prew__row:hover:not(:disabled) {
 .recruit--phone .recruit__col {
   min-width: 0;
 }
+/* The Duo icon on the Recruit a Friend tab. */
+.tabs__rafic {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.prew__rafic {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}

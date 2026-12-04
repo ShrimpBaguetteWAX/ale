@@ -40,6 +40,8 @@ const TABS: [AccountTab, string][] = [
   ['recruit', 'Recruit a Friend'],
 ]
 
+/* Recruit a Friend's own mark: you and a friend ("Duo", mockups/raf-icons.html). */
+const RECRUIT_ICON = asset('/assets/icons/recruit.svg')
 const UNKNOWN_AVATAR = asset('/assets/avatar/unknown.webp')
 /* The closest tracks are the ones worth a look; the rest are one click away. */
 const TRACKS_FIRST = 9
@@ -112,6 +114,7 @@ export function DeskAccount({
               className={`tabs__tab${key === 'recruit' ? ' tabs__tab--raf' : ''}`}
               onClick={() => onTab(key)}
             >
+              {key === 'recruit' && <img className="tabs__rafic" src={RECRUIT_ICON} alt="" />}
               {label}
               {key === 'recruit' && <span className="tabs__raf">10%</span>}
               {key === 'avatar' && ready.length > 0 && (
