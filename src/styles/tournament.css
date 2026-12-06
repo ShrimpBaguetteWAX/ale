@@ -5174,35 +5174,217 @@
 }
 
 /* ---------- prizes ---------- */
-.ptour__ladder {
+/*
+ * The prizes by finish — mockups/tournament-prizes.html. One row for every
+ * way the tournament can end, champion first, WAX and TLM side by side.
+ */
+.ptour__potbar {
   display: grid;
-  gap: 5px;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
 }
-.ptour__rung {
+.ptour__potbar > div {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px;
+  min-width: 0;
+  padding: 11px 12px;
+  border-radius: 11px;
+  background: rgb(0 0 0 / 30%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 8%);
+}
+.ptour__potbar b {
+  display: flex;
   align-items: center;
-  min-height: 36px;
-  padding: 0 12px;
-  border-radius: 9px;
-  background: rgb(246 168 0 / 7%);
-  box-shadow: inset 0 0 0 1px rgb(246 168 0 / 18%);
+  gap: 7px;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 800;
+  white-space: nowrap;
+  color: var(--white);
 }
-.ptour__rung span {
+.ptour__potbar b img {
+  width: 20px;
+  height: 20px;
+}
+.ptour__potbar small {
+  font-size: 12.5px;
+  color: var(--text-faint);
+}
+.ptour__prizebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ptour__prizebar .ptour__fine {
+  font-size: 12.5px;
+}
+.ptour__trialsw {
+  display: inline-flex;
+  flex: none;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgb(0 0 0 / 35%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 10%);
+}
+.ptour__trialsw button {
+  min-height: 30px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 7px;
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: var(--fw-bold);
+  color: var(--text-faint);
+  background: none;
+  cursor: pointer;
+}
+.ptour__trialsw button.is-on {
+  color: #1d1300;
+  background: #ffd979;
+}
+
+.ptour__fins {
   display: grid;
+  gap: 6px;
 }
-.ptour__rung b {
+.ptour__fin {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 58px;
+  padding: 8px 12px 8px 8px;
+  border-radius: 11px;
+  background: rgb(246 168 0 / 6%);
+  box-shadow: inset 0 0 0 1px rgb(246 168 0 / 16%);
+}
+.ptour__finplace {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  border-radius: 8px;
   font-family: var(--font-display);
   font-size: 12px;
   font-weight: 800;
-  letter-spacing: 0.06em;
+  line-height: 1.15;
+  text-align: center;
   color: #ffd979;
+  background: rgb(0 0 0 / 30%);
 }
-.ptour__rung small {
-  font-size: 10.5px;
+.ptour__finwhat {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.ptour__finwhat b {
+  font-size: 15px;
+  font-weight: var(--fw-bold);
+  line-height: 1.2;
+  color: var(--white);
+}
+.ptour__finwhat small {
+  font-size: 12.5px;
   color: var(--text-faint);
 }
-.ptour__rung em {
+.ptour__fin .ptour__you {
+  margin-left: 6px;
+  vertical-align: 2px;
+}
+.ptour__finpay {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+}
+.ptour__finwax {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-style: normal;
+  font-weight: 800;
+  white-space: nowrap;
+  color: var(--white);
+}
+.ptour__finwax img,
+.ptour__finpay em img {
+  width: 15px;
+  height: 15px;
+}
+.ptour__fintlm {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: #ffd979;
+}
+.ptour__fintlm img {
+  width: 13px;
+  height: 13px;
+}
+.ptour__fins .is-none,
+.ptour__fintab .is-none {
+  font-family: var(--font-body);
+  font-weight: 600;
+  color: rgb(168 178 198 / 60%);
+}
+.ptour__fin.is-top {
+  min-height: 66px;
+  background: linear-gradient(90deg, rgb(246 168 0 / 26%), rgb(246 168 0 / 7%));
+  box-shadow: inset 0 0 0 1px rgb(246 168 0 / 55%);
+}
+.ptour__fin.is-top .ptour__finplace {
+  font-size: 14px;
+  color: #1d1300;
+  background: #ffd979;
+}
+.ptour__fin.is-top .ptour__finwax {
+  font-size: 19px;
+  color: #ffd979;
+}
+.ptour__fin.is-me {
+  background: rgb(0 186 255 / 8%);
+  box-shadow: inset 0 0 0 1.5px var(--cyan);
+}
+.ptour__fin.is-past,
+.ptour__fintab tr.is-past {
+  opacity: 0.5;
+}
+
+/* One line a finish: the desktop's side card, and the prize card at the draw. */
+.ptour__fins--compact {
+  gap: 5px;
+}
+.ptour__fins--compact .ptour__fin {
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  gap: 8px;
+  min-height: 44px;
+  padding: 4px 12px;
+}
+.ptour__fins--compact .ptour__finplace {
+  place-items: center start;
+  font-size: 12px;
+  background: none;
+}
+.ptour__fins--compact .ptour__fin.is-top {
+  min-height: 50px;
+}
+.ptour__fins--compact .ptour__fin.is-top .ptour__finplace {
+  color: #ffd979;
+  background: none;
+}
+.ptour__finshort {
+  overflow: hidden;
+  font-size: 12.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-faint);
+}
+.ptour__finpay em {
   display: flex;
   align-items: center;
   gap: 5px;
@@ -5210,48 +5392,255 @@
   font-size: 14px;
   font-style: normal;
   font-weight: 800;
+  white-space: nowrap;
   color: var(--white);
 }
-.ptour__rung em img {
-  width: 15px;
-  height: 15px;
-}
-.ptour__rung.is-top {
-  min-height: 44px;
-  background: linear-gradient(90deg, rgb(246 168 0 / 28%), rgb(246 168 0 / 8%));
-  box-shadow: inset 0 0 0 1px rgb(246 168 0 / 55%);
-}
-.ptour__rung.is-top em {
-  font-size: 17px;
+.ptour__fins--compact .ptour__fin.is-top em {
+  font-size: 16px;
   color: #ffd979;
 }
-.ptour__rung.is-me {
-  box-shadow: inset 0 0 0 1.5px var(--cyan);
+.ptour__finpay i {
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+  white-space: nowrap;
+  color: #ffd979;
 }
-.ptour__tlm {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: rgb(0 0 0 / 30%);
+.ptour__finpay i.is-none {
+  color: rgb(168 178 198 / 55%);
 }
-.ptour__tlm img {
-  width: 22px;
-  height: 22px;
+
+/* Free pass and points per win, under the rows. */
+.ptour__info {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgb(0 0 0 / 26%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 8%);
 }
-.ptour__tlm span {
-  flex: 1;
-  font-size: 12px;
-  line-height: 1.4;
+.ptour__info p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
   color: var(--text-dim);
 }
-.ptour__tlm b {
+.ptour__info b {
+  color: var(--white);
+}
+.ptour__pts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
+  gap: 6px;
+}
+.ptour__pts span {
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  padding: 7px 4px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 4%);
+}
+.ptour__pts b {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 800;
+  color: #ffd979;
+}
+.ptour__pts small {
+  font-size: 11.5px;
+  white-space: nowrap;
+  color: var(--text-faint);
+}
+
+/* Still in: what is already yours and what the next win adds. */
+.ptour__yours {
+  display: grid;
+  gap: 10px;
+  padding: 13px 14px;
+  border-radius: 12px;
+  background: linear-gradient(160deg, rgb(0 186 255 / 14%), rgb(8 14 28 / 86%) 60%);
+  box-shadow: inset 0 0 0 1px rgb(0 186 255 / 45%);
+}
+.ptour__yourstop {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ptour__yourstop b {
   font-family: var(--font-display);
   font-size: 14px;
   font-weight: 800;
-  white-space: nowrap;
   color: var(--white);
+}
+.ptour__yourstop small {
+  font-size: 12.5px;
+  white-space: nowrap;
+  color: #9fe3ff;
+}
+.ptour__yourstwo {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.ptour__yourstwo > div {
+  display: grid;
+  gap: 3px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  background: rgb(0 0 0 / 30%);
+}
+.ptour__yourstwo small {
+  font-size: 12px;
+  color: var(--text-faint);
+}
+.ptour__yourstwo b {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--white);
+}
+.ptour__yourstwo b img {
+  width: 15px;
+  height: 15px;
+}
+.ptour__yourstwo em {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+  color: #ffd979;
+}
+.ptour__yourstwo em img {
+  width: 12px;
+  height: 12px;
+}
+.ptour__yourstwo .is-up b {
+  color: var(--teal);
+}
+
+/* The desktop's prize window: sized to its table, not the full width. */
+.ptour--desk .ptour__modalpanel--narrow {
+  width: min(680px, 100%);
+}
+.ptour--desk .ptour__prizes {
+  gap: 14px;
+}
+.ptour--desk .ptour__fintab {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0 6px;
+}
+.ptour--desk .ptour__fintab th {
+  padding: 0 14px 2px;
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-align: left;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+.ptour--desk .ptour__fintab .is-r {
+  text-align: right;
+}
+.ptour--desk .ptour__fintab td {
+  height: 50px;
+  padding: 0 14px;
+  font-size: 15px;
+  background: rgb(246 168 0 / 6%);
+  box-shadow: inset 0 1px 0 rgb(246 168 0 / 16%), inset 0 -1px 0 rgb(246 168 0 / 16%);
+}
+.ptour--desk .ptour__fintab td:first-child {
+  border-radius: 10px 0 0 10px;
+  box-shadow: inset 1px 1px 0 rgb(246 168 0 / 16%), inset 0 -1px 0 rgb(246 168 0 / 16%);
+}
+.ptour--desk .ptour__fintab td:last-child {
+  border-radius: 0 10px 10px 0;
+  box-shadow: inset -1px 1px 0 rgb(246 168 0 / 16%), inset 0 -1px 0 rgb(246 168 0 / 16%);
+}
+.ptour--desk .ptour__fintab tr.is-top td {
+  height: 58px;
+  background: linear-gradient(90deg, rgb(246 168 0 / 24%), rgb(246 168 0 / 10%));
+}
+.ptour--desk .ptour__fintab tr.is-me td {
+  background: rgb(0 186 255 / 9%);
+  box-shadow: inset 0 1.5px 0 var(--cyan), inset 0 -1.5px 0 var(--cyan);
+}
+.ptour--desk .ptour__fintab tr.is-me td:first-child {
+  box-shadow: inset 1.5px 1.5px 0 var(--cyan), inset 0 -1.5px 0 var(--cyan);
+}
+.ptour--desk .ptour__fintab tr.is-me td:last-child {
+  box-shadow: inset -1.5px 1.5px 0 var(--cyan), inset 0 -1.5px 0 var(--cyan);
+}
+.ptour--desk .ptour__ftplace {
+  width: 92px;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+  color: #ffd979;
+}
+.ptour--desk .ptour__ftwhat b {
+  font-weight: var(--fw-bold);
+  color: var(--white);
+}
+.ptour--desk .ptour__ftwhat .ptour__you {
+  margin-left: 6px;
+  vertical-align: 2px;
+}
+.ptour--desk .ptour__ftwhat small {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-faint);
+}
+.ptour--desk .ptour__ftwax,
+.ptour--desk .ptour__fttlm {
+  white-space: nowrap;
+}
+.ptour--desk .ptour__ftwax span,
+.ptour--desk .ptour__fttlm span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ptour--desk .ptour__ftwax {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--white);
+}
+.ptour--desk .ptour__fttlm {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffd979;
+}
+.ptour--desk .ptour__ftwax img,
+.ptour--desk .ptour__fttlm img {
+  width: 15px;
+  height: 15px;
+}
+.ptour--desk .ptour__fintab tr.is-top .ptour__ftwax {
+  font-size: 19px;
+  color: #ffd979;
+}
+.ptour--desk .ptour__prizeinfo {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.ptour--desk .ptour__prizeinfo .ptour__info:only-child {
+  grid-column: 1 / -1;
 }
 .ptour__path {
   display: grid;
@@ -6024,26 +6413,6 @@
   height: 44px;
 }
 
-/* The prize sheet: the WAX places one roomy line each, and TLM by round. */
-.ptour__ladder {
-  gap: 6px;
-}
-.ptour__rung {
-  min-height: 42px;
-  padding: 0 14px;
-}
-.ptour__rung > b {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-}
-.ptour__rung.is-top {
-  min-height: 50px;
-}
-.ptour__rung.is-top > b {
-  font-size: 15px;
-}
 .ptour__you {
   padding: 1px 6px;
   border-radius: 4px;
@@ -6055,64 +6424,6 @@
   text-transform: uppercase;
   color: #04131c;
   background: var(--cyan);
-}
-.ptour__tlmtable {
-  overflow: hidden;
-  border-radius: 12px;
-  background: rgb(0 0 0 / 28%);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 10%);
-}
-.ptour__tlmrow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-  min-height: 48px;
-  padding: 6px 14px;
-}
-.ptour__tlmrow.is-two,
-.ptour__tlmrow--head {
-  grid-template-columns: minmax(0, 1fr) 92px 92px;
-}
-.ptour__tlmrow + .ptour__tlmrow {
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 7%);
-}
-.ptour__tlmrow--head {
-  min-height: 34px;
-}
-.ptour__tlmrow--head small {
-  font-family: var(--font-display);
-  font-size: max(8.5px, var(--fs-floor));
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  line-height: 1.3;
-  text-align: right;
-  text-transform: uppercase;
-  color: var(--text-faint);
-}
-.ptour__tlmlabel {
-  font-size: 13px;
-  font-weight: var(--fw-bold);
-  color: #e7eef8;
-}
-.ptour__tlmval {
-  display: grid;
-  justify-items: end;
-}
-.ptour__tlmval b {
-  font-family: var(--font-display);
-  font-size: 13px;
-  font-weight: 800;
-  white-space: nowrap;
-  color: #ffd979;
-}
-.ptour__tlmval small {
-  font-size: 10.5px;
-  white-space: nowrap;
-  color: var(--text-faint);
-}
-.ptour__tlmval.is-none {
-  color: var(--text-faint);
 }
 
 /*

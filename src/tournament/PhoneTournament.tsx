@@ -34,16 +34,20 @@ import {
   fightSlots,
   liveFight,
   passesFrom,
+  finishes,
+  PASS_POINTS,
   payoutOrder,
   prizesOf,
   replay,
   roundName,
   roundSizes,
   stripCells,
-  waxBands,
+  tlmFor,
   waxFor,
+  winPoints,
   winsAhead,
   type Entrant,
+  type Finish,
   type Prizes,
   type Run,
 } from '@/tournament/standings'
@@ -267,7 +271,7 @@ function useBoard(
       .slice(0, passCount)
       .map((s) => ({ wallet: s.wallet, tag: s.playertag, avatar: s.avatar }))
     const passes = opening ? passesFrom(history, seeded) : []
-    const runs = replay(history, passes, sizes)
+    const runs = replay(history, passes)
 
     /*
        The chain's own points over the replay wherever it still has them —
@@ -304,7 +308,7 @@ function useBoard(
       sizes,
       slots,
       current,
-      prizes: prizesOf(stage),
+      prizes: prizesOf(stage, rounds),
       runs,
       order,
       rankOf: (w: string) => ranks.get(w) ?? 0,
@@ -391,7 +395,7 @@ export function PhoneTournament(p: PhoneTournamentProps) {
       {body}
 
       {sheet?.kind === 'prizes' && drawn && (
-        <PrizeSheet board={board} wallet={p.wallet} onClose={() => setSheet(null)} />
+        <PrizeSheet board={board} wallet={p.wallet} trial={p.legend.get(p.wallet) === false} onClose={() => setSheet(null)} />
       )}
       {sheet?.kind === 'withdraw' && <WithdrawSheet onClose={() => setSheet(null)} />}
       {sheet?.kind === 'watch' && (
@@ -448,7 +452,13 @@ function Cols({ items }: { items: [ReactNode, 'main' | 'side'][] }) {
 }
 
 /** A bottom sheet on a phone; a window in the middle of the screen on a desktop. */
-function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+function Sheet({ title, onClose, narrow = false, children }: {
+  title: string
+  onClose: () => void
+  /** A desktop window sized to its content rather than the full width. */
+  narrow?: boolean
+  children: ReactNode
+}) {
   const desk = useContext(Desk)
   if (!desk) {
     return (
@@ -457,15 +467,20 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
       </BottomSheet>
     )
   }
-  return <DeskWindow title={title} onClose={onClose}>{children}</DeskWindow>
+  return <DeskWindow title={title} onClose={onClose} narrow={narrow}>{children}</DeskWindow>
 }
 
 /* The desktop's window: Escape closes it, focus stays inside, the page behind holds still. */
-function DeskWindow({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+function DeskWindow({ title, onClose, narrow = false, children }: {
+  title: string
+  onClose: () => void
+  narrow?: boolean
+  children: ReactNode
+}) {
   const panel = useModal(onClose)
   return (
     <div className="ptour__modal" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}>
-      <div className="ptour__modalpanel" ref={panel} onClick={(e) => e.stopPropagation()}>
+      <div className={`ptour__modalpanel${narrow ? ' ptour__modalpanel--narrow' : ''}`} ref={panel} onClick={(e) => e.stopPropagation()}>
         <header className="ptour__modalhead">
           <b>{title}</b>
           <button type="button" onClick={onClose} aria-label="Close">
@@ -475,22 +490,6 @@ function DeskWindow({ title, onClose, children }: { title: string; onClose: () =
         <div className="ptour__modalbody">{children}</div>
       </div>
     </div>
-  )
-}
-
-/** The prizes, always in view beside the fights on a desktop. */
-function SidePrizes({ board, wallet, onPrizes }: { board: Board; wallet: string; onPrizes: () => void }) {
-  const run = board.runs.get(wallet)
-  return (
-    <section className="ptour__card ptour__card--gold">
-      <div className="ptour__cardhead">
-        <span className="ptour__kick ptour__kick--gold">Prizes</span>
-        <button type="button" className="ptour__link" onClick={onPrizes}>
-          All details ›
-        </button>
-      </div>
-      <PrizeLadder board={board} mark={run ? board.rankOf(wallet) : 0} />
-    </section>
   )
 }
 
@@ -1045,23 +1044,147 @@ function LaterRounds({ board, from, now, onSelect }: { board: Board; from: numbe
   )
 }
 
-/** The WAX places, all sixteen, whatever the size of the field. */
-function PrizeLadder({ board, mark }: { board: Board; mark?: number }) {
+/** A finish's places as the prize rows name them: "1st", "3rd–4th". */
+function placeBand(f: Finish, wrap = false): ReactNode {
+  if (f.from === f.to) return place(f.from)
+  return wrap ? (
+    <>
+      {place(f.from)}–<br />
+      {place(f.to)}
+    </>
+  ) : (
+    `${place(f.from)}–${place(f.to)}`
+  )
+}
+
+/** How a finish reads: "Champion", "Runner-up", "Out in the quarter-finals". */
+function finishText(board: Board, f: Finish): { head: string; short: string; sub: string } {
+  if (f.round === null) return { head: 'Champion', short: 'Champion', sub: 'Win the final' }
+  if (f.round === board.rounds - 1) return { head: 'Runner-up', short: 'Runner-up', sub: 'Lose the final' }
+  const n = `${formatNumber(f.players)} trainer${f.players === 1 ? '' : 's'}`
+  return {
+    head: `Out in the ${board.name(f.round).toLowerCase()}`,
+    short: board.name(f.round),
+    sub: f.players > 1 ? `${n} · each` : n,
+  }
+}
+
+/** Where a player stands among the finishes: the row that is theirs now, and while they are still in, the next. */
+interface Standing {
+  /** Their row: the one they have made sure of, or the one they ended on. */
+  at: number
+  /** Still fighting: the rows below theirs are out of reach. */
+  still: boolean
+  /** The round they fight in next, while still in. */
+  round: number
+  next: Finish | null
+}
+
+function standingOf(board: Board, wallet: string, rows: Finish[]): Standing | null {
+  const run = board.runs.get(wallet)
+  if (!run || !rows.length) return null
+  if (run.outIn !== null) {
+    const at = rows.findIndex((f) => f.round === run.outIn)
+    return at < 0 ? null : { at, still: false, round: run.outIn, next: null }
+  }
+  /* Every round cleared, the pass counting as the first. */
+  const cleared = run.beat.length + (run.pass ? 1 : 0)
+  if (cleared >= board.rounds) return { at: 0, still: false, round: board.rounds, next: null }
+  const at = rows.findIndex((f) => f.round === cleared)
+  if (at < 0) return null
+  return { at, still: true, round: cleared, next: rows[at - 1] ?? null }
+}
+
+/** Legend Pass or Trial: which amounts the rows show. */
+function TrialSwitch({ trial, onChange }: { trial: boolean; onChange: (trial: boolean) => void }) {
   return (
-    <div className="ptour__ladder">
-      {waxBands(16).map((b, i) => {
-        const here = !!mark && mark >= b.from && mark <= b.to
-        const label = b.from === b.to ? place(b.from) : `${place(b.from)}–${place(b.to)}`
+    <span className="ptour__trialsw" role="group" aria-label="Prizes for">
+      <button type="button" className={trial ? '' : 'is-on'} aria-pressed={!trial} onClick={() => onChange(false)}>
+        Legend Pass
+      </button>
+      <button type="button" className={trial ? 'is-on' : ''} aria-pressed={trial} onClick={() => onChange(true)}>
+        Trial
+      </button>
+    </span>
+  )
+}
+
+/** A finish's WAX, or "no WAX" past the sixteenth place. */
+function WaxPay({ v }: { v: number }) {
+  return v > 0 ? (
+    <>
+      {wax(v)}
+      <img src={WAX_ICON} alt="" />
+    </>
+  ) : (
+    <span className="is-none">no WAX</span>
+  )
+}
+
+/**
+ * Every way the tournament can end, and what each pays — WAX and TLM side
+ * by side, champion first. Built from the rounds this field has, so a
+ * tournament of three rounds shows four rows and one of six shows seven.
+ */
+function FinishRows({ board, rows, trial, me, compact = false }: {
+  board: Board
+  rows: Finish[]
+  trial: boolean
+  me: Standing | null
+  /** The desktop's side card and the draw's prize card: one line a finish. */
+  compact?: boolean
+}) {
+  return (
+    <div className={`ptour__fins${compact ? ' ptour__fins--compact' : ''}`}>
+      {rows.map((f, i) => {
+        const w = waxFor(board.prizes, f.from, trial)
+        const t = tlmFor(board.prizes, f.points, trial)
+        const text = finishText(board, f)
+        const mine = me?.at === i
+        const cls = `ptour__fin${i === 0 ? ' is-top' : ''}${mine ? ' is-me' : ''}${me?.still && i > me.at ? ' is-past' : ''}`
+        const you = mine && <i className="ptour__you">You</i>
+        if (compact) {
+          return (
+            <div key={i} className={cls}>
+              <b className="ptour__finplace">{placeBand(f)}</b>
+              <small className="ptour__finshort">
+                {text.short}
+                {you}
+              </small>
+              <span className="ptour__finpay">
+                <em className="mono">
+                  <WaxPay v={w} />
+                </em>
+                <i className={`mono${t ? '' : ' is-none'}`}>{t ? `+${tlm(t)} TLM` : 'no TLM'}</i>
+              </span>
+            </div>
+          )
+        }
         return (
-          <div key={b.from} className={`ptour__rung${i === 0 ? ' is-top' : ''}${here ? ' is-me' : ''}`}>
-            <b>
-              {label}
-              {here && <i className="ptour__you">You</i>}
-            </b>
-            <em className="mono">
-              {wax(waxFor(board.prizes, b.from))}
-              <img src={WAX_ICON} alt="" />
-            </em>
+          <div key={i} className={cls}>
+            <span className="ptour__finplace">{placeBand(f, true)}</span>
+            <span className="ptour__finwhat">
+              <b>
+                {text.head}
+                {you}
+              </b>
+              <small>{text.sub}</small>
+            </span>
+            <span className="ptour__finpay">
+              <em className="ptour__finwax mono">
+                <WaxPay v={w} />
+              </em>
+              <span className={`ptour__fintlm mono${t ? '' : ' is-none'}`}>
+                {t ? (
+                  <>
+                    +{tlm(t)}
+                    <img src={TLM_ICON} alt="" />
+                  </>
+                ) : (
+                  'no TLM'
+                )}
+              </span>
+            </span>
           </div>
         )
       })}
@@ -1069,98 +1192,226 @@ function PrizeLadder({ board, mark }: { board: Board; mark?: number }) {
   )
 }
 
-/**
- * What a run is worth in TLM, round by round: the total a player holds
- * once they have won that far.
- *
- * Two ways in when seeds skip the opening round — through it, or past it
- * on a free pass — and they are worth very different amounts, so a player
- * in the tournament sees their own and anyone else sees both side by side.
- */
-function TlmTable({ board, wallet }: { board: Board; wallet: string }) {
-  const run = board.runs.get(wallet)
-  const per = board.prizes.perPoint
-  const fromOpening = new Map(winsAhead(0, 0, board.rounds, board.sizes).map((s) => [s.round, s.points]))
-  const withPass = new Map(
-    board.opening ? winsAhead(10, 1, board.rounds, board.sizes).map((s) => [s.round, s.points]) : [],
-  )
-  const both = board.opening && !run
-  const mine = run?.pass ? withPass : fromOpening
-  const cell = (p: number | undefined) =>
-    p === undefined ? (
-      <span className="ptour__tlmval is-none">—</span>
-    ) : (
-      <span className="ptour__tlmval">
-        <b className="mono">{tlm(p * per)} TLM</b>
-        <small className="mono">Trial {tlm((p * per) / 10)}</small>
-      </span>
-    )
-  const rows: { key: string; label: string; a: number | undefined; b?: number | undefined }[] = []
-  if (board.opening && both) {
-    /* The first step either way: through the opening round, or past it on seed. */
-    rows.push({ key: 'first', label: `Win ${board.name(0)} or free pass`, a: fromOpening.get(0), b: 10 })
-  } else if (board.opening && run?.pass) {
-    rows.push({ key: 'pass', label: 'Free pass', a: 10 })
-  }
-  for (let r = both ? 1 : 0; r < board.rounds; r++) {
-    rows.push({
-      key: String(r),
-      label: `Win ${board.name(r) === 'Final' ? 'the Final' : board.name(r)}`,
-      a: both ? fromOpening.get(r) : mine.get(r),
-      b: withPass.get(r),
-    })
-  }
+/** The desktop window's version of the rows: a table, one column a prize. */
+function FinishTable({ board, rows, trial, me }: { board: Board; rows: Finish[]; trial: boolean; me: Standing | null }) {
   return (
-    <div className="ptour__tlmtable">
-      {both && (
-        <div className="ptour__tlmrow ptour__tlmrow--head">
-          <span />
-          <small>From the {board.name(0).toLowerCase()}</small>
-          <small>With a free pass</small>
-        </div>
-      )}
-      {rows
-        .filter((r) => both || r.a !== undefined)
-        .map((r) => (
-          <div key={r.key} className={`ptour__tlmrow${both ? ' is-two' : ''}`}>
-            <span className="ptour__tlmlabel">{r.label}</span>
-            {cell(r.a)}
-            {both && cell(r.b)}
-          </div>
-        ))}
+    <table className="ptour__fintab">
+      <thead>
+        <tr>
+          <th>Place</th>
+          <th>Finish</th>
+          <th className="is-r">WAX each</th>
+          <th className="is-r">TLM each</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((f, i) => {
+          const t = tlmFor(board.prizes, f.points, trial)
+          const text = finishText(board, f)
+          const mine = me?.at === i
+          return (
+            <tr key={i} className={`${i === 0 ? 'is-top' : ''}${mine ? ' is-me' : ''}${me?.still && i > me.at ? ' is-past' : ''}`}>
+              <td className="ptour__ftplace">{placeBand(f)}</td>
+              <td className="ptour__ftwhat">
+                <b>
+                  {text.head}
+                  {mine && <i className="ptour__you">You</i>}
+                </b>
+                <small>{text.sub}</small>
+              </td>
+              <td className="is-r ptour__ftwax mono">
+                <span>
+                  <WaxPay v={waxFor(board.prizes, f.from, trial)} />
+                </span>
+              </td>
+              <td className={`is-r ptour__fttlm mono${t ? '' : ' is-none'}`}>
+                <span>
+                  {t ? (
+                    <>
+                      {tlm(t)}
+                      <img src={TLM_ICON} alt="" />
+                    </>
+                  ) : (
+                    'no TLM'
+                  )}
+                </span>
+              </td>
+            </tr>
+          )
+        })}
+      </tbody>
+    </table>
+  )
+}
+
+/** What a free pass is, when this field hands any out. */
+function passLine(board: Board): string | null {
+  if (!board.opening) return null
+  const n = board.passes.length
+  const who = n > 1 ? `The top ${formatNumber(n)} seeds skip` : 'The top seed skips'
+  return `${who} the ${board.name(0).toLowerCase()}. A free pass counts as winning it: the same points and the same prizes.`
+}
+
+/** The points a win is worth, round by round, for the rounds this tournament has. */
+function PointsPerWin({ board }: { board: Board }) {
+  return (
+    <div className="ptour__pts">
+      {Array.from({ length: board.rounds }, (_, r) => (
+        <span key={r}>
+          <b className="mono">{winPoints(r)}</b>
+          <small>{board.name(r, true)}</small>
+        </span>
+      ))}
     </div>
   )
 }
 
-function PrizeSheet({ board, wallet, onClose }: { board: Board; wallet: string; onClose: () => void }) {
-  const mine = board.runs.get(wallet)
-  const rank = mine ? board.rankOf(wallet) : 0
+/** While the player is still in: what is already theirs, and what the next win adds. */
+function MineCard({ board, rows, me, trial }: { board: Board; rows: Finish[]; me: Standing; trial: boolean }) {
+  const now = rows[me.at]
+  const next = me.next
+  const pay = (f: Finish) => (
+    <>
+      <b className="mono">
+        <WaxPay v={waxFor(board.prizes, f.from, trial)} />
+      </b>
+      <em className="mono">
+        <img src={TLM_ICON} alt="" />
+        {tlm(tlmFor(board.prizes, f.points, trial))} TLM
+      </em>
+    </>
+  )
   return (
-    <Sheet title="Prizes" onClose={onClose}>
-      <div className="ptour__sheet">
-        <div className="ptour__pot">
-          <div className="ptour__potfig">
+    <div className="ptour__yours">
+      <div className="ptour__yourstop">
+        <b>You're in the {board.name(me.round).toLowerCase()}</b>
+        <small>
+          {formatNumber(now.points)} point{now.points === 1 ? '' : 's'} so far
+        </small>
+      </div>
+      <div className="ptour__yourstwo">
+        <div>
+          <small>Already yours</small>
+          {pay(now)}
+        </div>
+        {next && (
+          <div className="is-up">
+            <small>{next.round === null ? 'Win the final' : 'Win your next fight'}</small>
+            {pay(next)}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** The prizes in one card: the desktop's side column while fighting, and the draw's prize card. */
+function PrizeCard({ board, wallet, trial, onPrizes }: { board: Board; wallet: string; trial: boolean; onPrizes: () => void }) {
+  const rows = finishes(board.rounds, board.players, board.sizes)
+  return (
+    <section className="ptour__card ptour__card--gold">
+      <div className="ptour__cardhead">
+        <span className="ptour__kick ptour__kick--gold">Prizes</span>
+        <button type="button" className="ptour__link" onClick={onPrizes}>
+          All details ›
+        </button>
+      </div>
+      <FinishRows board={board} rows={rows} trial={trial} me={standingOf(board, wallet, rows)} compact />
+      <p className="ptour__fine">
+        {trial ? 'Trial amounts · ' : ''}WAX each, TLM below ·{' '}
+        {board.rounds > 0 && board.current >= board.rounds ? 'paid out after the final' : 'paid after the final'}
+      </p>
+    </section>
+  )
+}
+
+function PrizeSheet({ board, wallet, trial: trialFirst, onClose }: {
+  board: Board
+  wallet: string
+  /** Open on the trial amounts: the player has no Legend Pass. */
+  trial: boolean
+  onClose: () => void
+}) {
+  const desk = useContext(Desk)
+  const [trial, setTrial] = useState(trialFirst)
+  const rows = finishes(board.rounds, board.players, board.sizes)
+  const me = standingOf(board, wallet, rows)
+  const top = Math.min(16, board.players)
+  const pass = passLine(board)
+  /* Every round fought: the rows are what each finish was paid. */
+  const over = board.rounds > 0 && board.current >= board.rounds
+  return (
+    <Sheet title="Prizes" onClose={onClose} narrow>
+      <div className={`ptour__sheet ptour__prizes${desk ? ' is-desk' : ''}`}>
+        <div className="ptour__potbar">
+          <div>
             <b className="mono">
               <img src={WAX_ICON} alt="" />
               {wax(board.prizes.wax)}
+              {desk && ' WAX'}
             </b>
-            <small>WAX (Top 16)</small>
+            <small>{desk ? `Split over places 1–${top}` : `WAX · places 1–${top}`}</small>
           </div>
-          <div className="ptour__potfig">
+          <div>
             <b className="mono">
               <img src={TLM_ICON} alt="" />
               {tlm(board.prizes.tlm)}
+              {desk && ' TLM'}
             </b>
-            <small>TLM</small>
+            <small>
+              {desk ? `Shared by wins, ${tlm(board.prizes.perPoint)} TLM a point` : 'TLM · shared by wins'}
+            </small>
           </div>
         </div>
-        <span className="ptour__kick ptour__kick--gold">WAX (Top 16)</span>
-        <PrizeLadder board={board} mark={rank} />
-        <span className="ptour__kick ptour__kick--gold">TLM</span>
-        <TlmTable board={board} wallet={wallet} />
-        <p className="ptour__fine">
-          Trial accounts receive 10% of every prize. Rewards are paid out after the tournament ends.
-        </p>
+        {me?.still && <MineCard board={board} rows={rows} me={me} trial={trial} />}
+        <div className="ptour__prizebar">
+          <span className="ptour__kick ptour__kick--gold">
+            {over ? 'What each finish paid' : me?.still ? 'All prizes' : 'You win, by how far you get'}
+            {desk && !over && ' · paid after the final'}
+          </span>
+          {desk && <TrialSwitch trial={trial} onChange={setTrial} />}
+        </div>
+        {!desk && (
+          <div className="ptour__prizebar">
+            <span className="ptour__fine">{over ? 'Paid out after the final.' : 'Paid after the final.'}</span>
+            <TrialSwitch trial={trial} onChange={setTrial} />
+          </div>
+        )}
+        {desk ? (
+          <FinishTable board={board} rows={rows} trial={trial} me={me} />
+        ) : (
+          <FinishRows board={board} rows={rows} trial={trial} me={me} />
+        )}
+        {desk ? (
+          <div className="ptour__prizeinfo">
+            {pass && (
+              <div className="ptour__info">
+                <p>
+                  <b>Free pass</b>
+                </p>
+                <p>{pass}</p>
+              </div>
+            )}
+            <div className="ptour__info">
+              <p>
+                <b>Points per win</b>. TLM is shared by points.
+              </p>
+              <PointsPerWin board={board} />
+            </div>
+          </div>
+        ) : (
+          <div className="ptour__info">
+            {pass && (
+              <p>
+                <b>Free pass:</b> {pass.replace(/^The top/, 'the top')}
+              </p>
+            )}
+            <p>
+              <b>Points per win</b>. TLM is shared by points.
+            </p>
+            <PointsPerWin board={board} />
+          </div>
+        )}
       </div>
     </Sheet>
   )
@@ -1283,7 +1534,7 @@ function useChampion(past: PastTournament | null, hof: TournamentHof[], finalAft
       const w = final ? winnerSide(final) : 0
       if (final && w) {
         const players = Number(past.stage.player_count ?? 0)
-        const runs = replay(past.history, passesFrom(past.history, []), roundSizes(players))
+        const runs = replay(past.history, passesFrom(past.history, []))
         const who = sideOf(final, w as 1 | 2)
         const prizes = prizesOf(past.stage)
         const points = runs.get(who.wallet)?.points ?? 0
@@ -1293,7 +1544,7 @@ function useChampion(past: PastTournament | null, hof: TournamentHof[], finalAft
           day: chainTime(final.play_time),
           players,
           wax: waxFor(prizes, 1),
-          tlm: points * prizes.perPoint,
+          tlm: tlmFor(prizes, points),
           fighterIds: w === 1 ? final.fighter_ids_player1 : final.fighter_ids_player2,
           final: { m: final, round: past.history.indexOf(last) },
         }
@@ -1839,7 +2090,7 @@ function DeskEntered(
               </div>
               <p className="ptour__fine">
                 {p.passesNow > 0
-                  ? `Right now the top ${p.passesNow} skip the opening round with 10 points. Seeds are fixed when signup closes.`
+                  ? `Right now the top ${p.passesNow} skip the opening round, which counts as winning it. Seeds are fixed when signup closes.`
                   : 'Right now the field is a power of two, so nobody skips the opening round.'}
               </p>
               <button type="button" className="btn btn--sm ptour__btnred ptour__withdraw" onClick={p.onWithdraw}>
@@ -1988,7 +2239,7 @@ function Signup(
           </div>
           <p className="ptour__fine">
             {passesNow > 0
-              ? `Right now the top ${passesNow} skip the opening round with 10 points. Seeds are fixed when signup closes.`
+              ? `Right now the top ${passesNow} skip the opening round, which counts as winning it. Seeds are fixed when signup closes.`
               : 'Right now the field is a power of two, so nobody skips the opening round.'}
           </p>
           <button type="button" className="btn btn--sm ptour__btnred ptour__withdraw" onClick={p.onWithdraw}>
@@ -2152,8 +2403,8 @@ function Draw(p: PhoneTournamentProps & { board: Board; onPrizes: () => void }) 
             </>
           ) : (
             <p className="ptour__sub">
-              <b>Free pass.</b> Your seed puts you straight into the {board.name(1).toLowerCase()} with
-              10 points.
+              <b>Free pass.</b> Your seed puts you straight into the {board.name(1).toLowerCase()}. It counts
+              as winning the {board.name(0).toLowerCase()}: {PASS_POINTS} point and the same prizes.
             </p>
           )}
         </section>
@@ -2170,19 +2421,7 @@ function Draw(p: PhoneTournamentProps & { board: Board; onPrizes: () => void }) 
             'main',
           ],
           [
-      <section className="ptour__card ptour__card--gold">
-        <div className="ptour__cardhead">
-          <span className="ptour__kick ptour__kick--gold">Prizes</span>
-          <button type="button" className="ptour__link" onClick={p.onPrizes}>
-            All details ›
-          </button>
-        </div>
-        <span className="ptour__kick">WAX (Top 16)</span>
-        <PrizeLadder board={board} />
-        <span className="ptour__kick">TLM</span>
-        <TlmTable board={board} wallet={p.wallet} />
-        <p className="ptour__fine">Trial accounts receive 10% of every prize.</p>
-      </section>,
+      <PrizeCard board={board} wallet={p.wallet} trial={p.legend.get(p.wallet) === false} onPrizes={p.onPrizes} />,
             'side',
           ],
           [
@@ -2213,7 +2452,7 @@ function Draw(p: PhoneTournamentProps & { board: Board; onPrizes: () => void }) 
             ))}
           </span>
           <span>
-            Through on seed · <b>+10 points</b> each
+            Through on seed · <b>+{PASS_POINTS} point{PASS_POINTS === 1 ? '' : 's'}</b> each
           </span>
         </div>
       )}
@@ -2285,7 +2524,7 @@ function StatusCard({ board, mine, wallet, history, now, onSeeFights }: {
             )}
             <b className="mono">
               <img src={TLM_ICON} alt="" />
-              {tlm(points * board.prizes.perPoint)}
+              {tlm(tlmFor(board.prizes, points))}
             </b>
           </div>
         </div>
@@ -2387,12 +2626,12 @@ function MyRun({ board, wallet, history, now, onWatch }: {
     legs.push(
       <Leg key="pass" kind="pass" mark="★" head={`${board.name(0)}`} verdict="Free pass">
         <span>
-          Through on seed<small>+10 points</small>
+          Through on seed<small>+{PASS_POINTS} point{PASS_POINTS === 1 ? '' : 's'}</small>
         </span>
       </Leg>,
     )
   }
-  let points = run.pass ? 10 : 0
+  let points = run.pass ? PASS_POINTS : 0
   let stillIn = true
   for (let r = 0; r < board.rounds; r++) {
     const m = (history[r] ?? []).find((x) => isIn(x, wallet))
@@ -2403,7 +2642,7 @@ function MyRun({ board, wallet, history, now, onWatch }: {
     const at = chainTime(m.play_time)
     if (w) {
       const won = w === meSide
-      if (won) points = 2 * points + r + (m.index === (board.sizes[r] ?? 0) - 1 ? 1 : 0)
+      if (won) points += winPoints(r)
       legs.push(
         <Leg
           key={r}
@@ -2425,7 +2664,7 @@ function MyRun({ board, wallet, history, now, onWatch }: {
         break
       }
     } else {
-      const ahead = winsAhead(points, r, board.rounds, board.sizes)[0]
+      const ahead = winsAhead(points, r, board.rounds)[0]
       legs.push(
         <Leg key={r} kind="next" mark={String(r + 1)} head={`${fightName(r, board.rounds, board.opening)} · ${when(at, now)}`} verdict={at > now ? `in ${inText(at - now)}` : 'due now'}>
           {foe && <PlayerAvatar id={foe.avatar} name={foe.tag} className="ptour__sideav" size={28} />}
@@ -2442,7 +2681,7 @@ function MyRun({ board, wallet, history, now, onWatch }: {
       )
       stillIn = false
       /* What would follow it. */
-      winsAhead(ahead?.points ?? points, r + 1, board.rounds, board.sizes).forEach((s) =>
+      winsAhead(ahead?.points ?? points, r + 1, board.rounds).forEach((s) =>
         legs.push(
           <Leg key={`if-${s.round}`} kind="if" mark={String(s.round + 1)} head={`${fightName(s.round, board.rounds, board.opening)} · ${when(board.slots[s.round]?.[0] ?? NaN, now)}`} verdict="if you win">
             <span>
@@ -2456,7 +2695,7 @@ function MyRun({ board, wallet, history, now, onWatch }: {
     }
   }
   if (stillIn && run.outIn === null && board.current < board.rounds) {
-    winsAhead(points, board.current, board.rounds, board.sizes).forEach((s) =>
+    winsAhead(points, board.current, board.rounds).forEach((s) =>
       legs.push(
         <Leg key={`if-${s.round}`} kind="if" mark={String(s.round + 1)} head={`${fightName(s.round, board.rounds, board.opening)} · ${when(board.slots[s.round]?.[0] ?? NaN, now)}`} verdict={s.round === board.current ? 'being drawn' : 'if you win'}>
           <span>
@@ -2533,7 +2772,7 @@ function Fighting(p: PhoneTournamentProps & {
       ),
             'main',
           ],
-          [desk && <SidePrizes board={board} wallet={p.wallet} onPrizes={p.onPrizes} />, 'side'],
+          [desk && <PrizeCard board={board} wallet={p.wallet} trial={p.legend.get(p.wallet) === false} onPrizes={p.onPrizes} />, 'side'],
           [desk && <Conditions weather={p.weather} />, 'side'],
           [
       <>
@@ -2582,7 +2821,7 @@ function Fighting(p: PhoneTournamentProps & {
                 ))}
               </span>
               <span>
-                Through on seed · <b>+10 points</b> each
+                Through on seed · <b>+{PASS_POINTS} point{PASS_POINTS === 1 ? '' : 's'}</b> each
               </span>
             </div>
           )}
@@ -2636,8 +2875,8 @@ function Results(p: PhoneTournamentProps & {
     return {
       rank,
       points: r?.points ?? 0,
-      wax: waxFor(board.prizes, rank) / cut,
-      tlm: ((r?.points ?? 0) * board.prizes.perPoint) / cut,
+      wax: waxFor(board.prizes, rank, cut === 10),
+      tlm: tlmFor(board.prizes, r?.points ?? 0, cut === 10),
       tenth: cut === 10,
     }
   }
@@ -2849,12 +3088,12 @@ function RoadFights({ board, stops, color, onWatch }: {
           <div key={s.round} className="ptour__rf is-win">
             <small>{board.name(s.round)}</small>
             <div className="ptour__rfvs">
-              <span className="ptour__rfpass mono">10</span>
+              <span className="ptour__rfpass mono">★</span>
               <span>
                 <small>a top seed</small>
                 <b>Free pass</b>
               </span>
-              <em className="mono">+10</em>
+              <em className="mono">+{PASS_POINTS}</em>
             </div>
           </div>
         ) : s.kind === 'win' || s.kind === 'loss' ? (
@@ -3558,7 +3797,7 @@ function RunStepper({ board, stops, gold, onWatch }: {
               <b>{fought ? s.opp.tag || s.opp.wallet : s.kind === 'pass' ? 'Free pass' : 'Not reached'}</b>
             </span>
             <em className="mono">
-              {s.kind === 'win' ? 'Won' : s.kind === 'loss' ? 'Lost' : s.kind === 'pass' ? '+10' : ''}
+              {s.kind === 'win' ? 'Won' : s.kind === 'loss' ? 'Lost' : s.kind === 'pass' ? `+${PASS_POINTS}` : ''}
             </em>
             {fought ? (
               <button

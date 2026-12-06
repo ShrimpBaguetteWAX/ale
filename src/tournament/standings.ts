@@ -120,18 +120,28 @@ export function passesFrom(history: TournamentMatchup[][], fallback: Entrant[]):
 }
 
 /**
+ * What a win is worth, by round: 1, 3, 5, 7… for the first, second, third
+ * round and on — `reportmatch` adds (round + 1) · 2 − 1, the round counted
+ * from 0. Whoever goes out in round `r` has won every round before it, so
+ * holds r² points; a champion of R rounds holds R².
+ */
+export const winPoints = (round: number): number => 2 * round + 1
+
+/**
+ * What a free pass is worth: exactly an opening-round win, one point
+ * (`create_matchups`), so the seeds who skip the opening round stand level
+ * with everyone who won it.
+ */
+export const PASS_POINTS = winPoints(0)
+
+/**
  * Every player's run, replayed from the fights.
  *
- * Points as `reportmatch` keeps them: a free pass is worth 10, and a win
- * doubles what the winner holds and adds the round counter. The counter
- * moves on *before* the last fight of a round is scored, so that fight adds
- * one more than the others in its round — the first real tournament shows
- * it, 21 and 22 points for two semi-final wins from the same 10.
- *
- * `sizes` is how many fights each round holds, which is what decides the
- * last one; the rows of a round still being drawn are not all there yet.
+ * Points as `reportmatch` keeps them: one for a free pass, and each win adds
+ * `winPoints` of its round. The chain's own rows replace these wherever they
+ * are still there; this fills in for the players whose rows are gone.
  */
-export function replay(history: TournamentMatchup[][], passes: Entrant[], sizes: number[]): Map<string, Run> {
+export function replay(history: TournamentMatchup[][], passes: Entrant[]): Map<string, Run> {
   const runs = new Map<string, Run>()
   const get = (e: Entrant): Run => {
     let r = runs.get(e.wallet)
@@ -146,10 +156,9 @@ export function replay(history: TournamentMatchup[][], passes: Entrant[], sizes:
   for (const p of passes) {
     const r = get(p)
     r.pass = true
-    r.points = 10
+    r.points = PASS_POINTS
   }
   history.forEach((round, r) => {
-    const size = sizes[r] ?? round.length
     ;[...round]
       .sort((a, b) => a.index - b.index)
       .forEach((m) => {
@@ -158,7 +167,7 @@ export function replay(history: TournamentMatchup[][], passes: Entrant[], sizes:
         const w = winnerSide(m)
         if (!w || !two) return
         const [win, lose] = w === 1 ? [one, two] : [two, one]
-        win.points = 2 * win.points + r + (m.index === size - 1 ? 1 : 0)
+        win.points += winPoints(r)
         win.beat.push({ round: r, who: { wallet: lose.wallet, tag: lose.tag, avatar: lose.avatar } })
         lose.outIn = r
         lose.lostTo = { wallet: win.wallet, tag: win.tag, avatar: win.avatar }
@@ -210,50 +219,103 @@ export interface Prizes {
   tlm: number
   /** TLM a reward point pays, once the number of rounds is known. */
   perPoint: number
+  /** The points a full bracket of these rounds hands out — what the TLM pot is divided by. */
+  total: number
   /** WAX for one share of 48. */
   perShare: number
 }
 
 /**
- * What the pot pays out, as `reward_payout` divides it.
- *
- * WAX in shares of 48 by place. TLM by points: the pot over Σ r²·2^(R−r)
- * for the R rounds, floored in the token's own units, times the points a
- * player holds. Both are cut to a tenth for a player without Legend Access.
+ * The points a full bracket of `rounds` hands out: every win of every round,
+ * Σ (2r − 1) · 2^(R−r) for r = 1…R. Four rounds: 8·1 + 4·3 + 2·5 + 1·7 = 37.
+ * Free passes stand in for opening-round wins, so the field never changes it.
  */
-export function prizesOf(stage: TournamentStage | undefined): Prizes {
-  const wax = assetAmount(stage?.wax_rewards ?? '')
-  const tlm = assetAmount(stage?.tlm_rewards ?? '')
-  const rounds = Number(stage?.rounds ?? 0)
+export function bracketPoints(rounds: number): number {
   let total = 0
-  for (let r = 1; r <= rounds; r++) total += r * r * 2 ** (rounds - r)
-  const perPoint = total > 0 ? Math.floor(Math.round(tlm * 1e4) / total) / 1e4 : 0
-  return { wax, tlm, perPoint, perShare: wax / 48 }
-}
-
-/** WAX paid to a place, before any Legend cut. */
-export function waxFor(prizes: Prizes, rank: number): number {
-  return Math.floor(Math.round(prizes.wax * 1e8) * waxShares(rank) / 48) / 1e8
+  for (let r = 1; r <= rounds; r++) total += (2 * r - 1) * 2 ** (rounds - r)
+  return total
 }
 
 /**
- * The points each win from here would bring.
+ * What the pot pays out, as `reward_payout` divides it.
  *
- * Doubled and the round added, as `reportmatch` does. The last fight of a
- * round scores one more, which nobody can count on — except in a round of
- * one fight, the final always among them, where the one fight is the last.
+ * WAX in shares of 48 by place. TLM by points: the pot over `bracketPoints`,
+ * floored in the token's own units, times the points a player holds. Both
+ * are cut to a tenth for a player without Legend Access.
  */
-export function winsAhead(
-  points: number,
-  fromRound: number,
-  rounds: number,
-  sizes: number[] = [],
-): { round: number; points: number }[] {
+export function prizesOf(
+  stage: TournamentStage | undefined,
+  /** The chain sets `rounds` when signup closes; before that, the rounds the field so far makes. */
+  rounds = Number(stage?.rounds ?? 0),
+): Prizes {
+  const wax = assetAmount(stage?.wax_rewards ?? '')
+  const tlm = assetAmount(stage?.tlm_rewards ?? '')
+  const total = bracketPoints(rounds)
+  const perPoint = total > 0 ? Math.floor(Math.round(tlm * 1e4) / total) / 1e4 : 0
+  return { wax, tlm, perPoint, total, perShare: wax / 48 }
+}
+
+/** WAX paid to a place; a tenth of it, floored, for a trial account. */
+export function waxFor(prizes: Prizes, rank: number, trial = false): number {
+  const units = Math.floor((Math.round(prizes.wax * 1e8) * waxShares(rank)) / 48)
+  return (trial ? Math.floor(units / 10) : units) / 1e8
+}
+
+/**
+ * TLM paid for a player's points; a tenth of it, floored, for a trial account.
+ *
+ * `reward_payout` only pays a holder of fewer points than the whole bracket
+ * hands out — which only ever stops the champion of a one-round tournament.
+ */
+export function tlmFor(prizes: Prizes, points: number, trial = false): number {
+  if (points <= 0 || points >= prizes.total) return 0
+  const units = Math.round(prizes.perPoint * 1e4) * points
+  return (trial ? Math.floor(units / 10) : units) / 1e4
+}
+
+/**
+ * The points each win from here would bring: what the player holds after
+ * winning each round from `fromRound` on.
+ */
+export function winsAhead(points: number, fromRound: number, rounds: number): { round: number; points: number }[] {
   const out: { round: number; points: number }[] = []
   let p = points
   for (let r = fromRound; r < rounds; r++) {
-    p = 2 * p + r + ((sizes[r] ?? (r === rounds - 1 ? 1 : 0)) === 1 ? 1 : 0)
+    p += winPoints(r)
     out.push({ round: r, points: p })
+  }
+  return out
+}
+
+/** One way a tournament can end for a player, and what it pays. */
+export interface Finish {
+  /** The round they go out in; null for the champion. */
+  round: number | null
+  /** Their places — every player who ends this way shares the band. */
+  from: number
+  to: number
+  /** How many players end this way. */
+  players: number
+  points: number
+}
+
+/**
+ * Every way the tournament can end, champion first: winning it, then going
+ * out in the final, the round before, and so on down to the first round.
+ *
+ * Whoever goes out in round `r` holds r² points, and `reward_payout` ranks by
+ * points, so they take the places 2^(R−1−r) + 1 to 2^(R−r) — one WAX band —
+ * cut to the size of the field. A field of 15 over four rounds: 1st, 2nd,
+ * 3rd–4th, 5th–8th, 9th–15th.
+ */
+export function finishes(rounds: number, players: number, sizes: number[]): Finish[] {
+  if (rounds < 1 || players < 2) return []
+  const out: Finish[] = [{ round: null, from: 1, to: 1, players: 1, points: rounds * rounds }]
+  for (let r = rounds - 1; r >= 0; r--) {
+    const from = 2 ** (rounds - 1 - r) + 1
+    const to = Math.min(2 ** (rounds - r), players)
+    if (to < from) continue
+    out.push({ round: r, from, to, players: sizes[r] ?? to - from + 1, points: r * r })
   }
   return out
 }

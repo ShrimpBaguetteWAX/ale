@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  bracketPoints,
   fightSlots,
+  finishes,
+  PASS_POINTS,
   passesFrom,
   payoutOrder,
   prizesOf,
@@ -8,9 +11,11 @@ import {
   roundName,
   roundSizes,
   stripCells,
+  tlmFor,
   waxBands,
   waxFor,
   waxShares,
+  winPoints,
   winsAhead,
 } from '@/tournament/standings'
 import type { TournamentMatchup, TournamentStage } from '@/tournament/types'
@@ -50,6 +55,28 @@ const OCT24: TournamentMatchup[][] = [
   [bout(0, SHRIMP, STORAGE, 'player1')],
   [bout(0, SHADE, SHRIMP, 'player1'), bout(1, CRYPT, PEST, 'player1')],
   [bout(0, SHADE, CRYPT, '')],
+]
+
+/* The tournament of 5 Dec 2026: fifteen players, tbgo2 on the one free pass, paid out by the chain. */
+const w = (wallet: string): [string, string] => [wallet, wallet]
+const DEC5: TournamentMatchup[][] = [
+  [
+    bout(0, w('fkwaa.c.wam'), w('1x1ci.wam'), 'player1'),
+    bout(1, w('kqzjg.wam'), w('ylir4.wam'), 'player1'),
+    bout(2, w('onabs.wam'), w('.cxaa.c.wam'), 'player1'),
+    bout(3, w('2y3ri.wam'), w('nubrain12345'), 'player1'),
+    bout(4, w('frdb2.wam'), w('r3ebc.wam'), 'player2'),
+    bout(5, w('xtnr2.wam'), w('kzye1ciaalqd'), 'player1'),
+    bout(6, w('lhc.o.c.wam'), w('4rybc.wam'), 'player2'),
+  ],
+  [
+    bout(0, w('tbgo2.c.wam'), w('r3ebc.wam'), 'player2'),
+    bout(1, w('fkwaa.c.wam'), w('4rybc.wam'), 'player1'),
+    bout(2, w('kqzjg.wam'), w('xtnr2.wam'), 'player2'),
+    bout(3, w('onabs.wam'), w('2y3ri.wam'), 'player2'),
+  ],
+  [bout(0, w('fkwaa.c.wam'), w('r3ebc.wam'), 'player1'), bout(1, w('2y3ri.wam'), w('xtnr2.wam'), 'player2')],
+  [bout(0, w('fkwaa.c.wam'), w('xtnr2.wam'), 'player1')],
 ]
 
 describe('roundSizes', () => {
@@ -97,13 +124,22 @@ describe('replay', () => {
   it('reproduces the points the chain holds for the first tournament', () => {
     const passes = passesFrom(OCT24, [])
     expect(passes.map((p) => p.tag).sort()).toEqual(['CryptOhioan', 'Pestilentia', 'Shade'])
-    const runs = replay(OCT24, passes, roundSizes(5))
+    const runs = replay(OCT24, passes)
     const pts = Object.fromEntries([...runs.values()].map((r) => [r.tag, r.points]))
-    /* Shade's semi was the first of two, CryptOhioan's the last: one point more. */
-    expect(pts).toEqual({ Shade: 21, CryptOhioan: 22, Pestilentia: 10, Shrimp: 1, Storage: 0 })
+    /* A pass and an opening win are one point each; a second-round win adds three. */
+    expect(pts).toEqual({ Shade: 4, CryptOhioan: 4, Pestilentia: 1, Shrimp: 1, Storage: 0 })
+  })
+  it('gives the same points to everyone who goes out in the same round', () => {
+    /* 5 Dec: r3ebc and 2y3ri both went out in the semi-finals and were both paid 1.0636 TLM. */
+    const runs = replay(DEC5, passesFrom(DEC5, []))
+    const pts = Object.fromEntries([...runs.values()].map((r) => [r.wallet, r.points]))
+    expect(pts).toMatchObject({ 'fkwaa.c.wam': 16, 'xtnr2.wam': 9, 'r3ebc.wam': 4, '2y3ri.wam': 4 })
+    expect(['tbgo2.c.wam', 'kqzjg.wam', 'onabs.wam', '4rybc.wam'].map((w) => pts[w])).toEqual([1, 1, 1, 1])
+    expect(runs.get('tbgo2.c.wam')!.pass).toBe(true)
+    expect(['1x1ci.wam', 'ylir4.wam', '.cxaa.c.wam', 'nubrain12345', 'frdb2.wam', 'kzye1ciaalqd', 'lhc.o.c.wam'].map((w) => pts[w])).toEqual([0, 0, 0, 0, 0, 0, 0])
   })
   it('records who beat whom', () => {
-    const runs = replay(OCT24, passesFrom(OCT24, []), roundSizes(5))
+    const runs = replay(OCT24, passesFrom(OCT24, []))
     const shrimp = runs.get(SHRIMP[0])!
     expect(shrimp.outIn).toBe(1)
     expect(shrimp.lostTo?.tag).toBe('Shade')
@@ -140,9 +176,24 @@ describe('prizes', () => {
     expect(waxFor(prizes, 1)).toBeCloseTo(731.69, 2)
     expect(waxFor(prizes, 2)).toBeCloseTo(365.85, 2)
   })
-  it('pays TLM per point over the sum of r² · 2^(R−r)', () => {
-    /* R = 3: 1·4 + 4·2 + 9·1 = 21, as the contract divides it. */
-    expect(prizesOf(stage).perPoint).toBeCloseTo(0.2328, 4)
+  it('pays TLM per point over the points a full bracket hands out', () => {
+    /* R = 3: 4·1 + 2·3 + 1·5 = 15, as the contract divides it. */
+    expect(bracketPoints(3)).toBe(15)
+    expect(bracketPoints(4)).toBe(37)
+    expect(prizesOf(stage).perPoint).toBeCloseTo(0.326, 4)
+  })
+  it('matches what the chain paid on 5 Dec, to the unit', () => {
+    const dec5 = prizesOf({ wax_rewards: '11210.75815633 WAX', tlm_rewards: '9.8389 TLM', rounds: 4 } as TournamentStage)
+    expect([16, 9, 4, 1, 0].map((p) => tlmFor(dec5, p))).toEqual([4.2544, 2.3931, 1.0636, 0.2659, 0])
+    expect(waxFor(dec5, 1)).toBe(3736.91938544)
+    expect(waxFor(dec5, 9)).toBe(233.55746159)
+    /* nubrain12345 was on a trial account: 23.35574615 WAX. */
+    expect(waxFor(dec5, 9, true)).toBe(23.35574615)
+    expect(tlmFor(dec5, 1, true)).toBe(0.0265)
+  })
+  it('pays the champion of a one-round tournament no TLM, as the contract does', () => {
+    const one = prizesOf({ wax_rewards: '10.00000000 WAX', tlm_rewards: '1.0000 TLM', rounds: 1 } as TournamentStage)
+    expect(tlmFor(one, 1)).toBe(0)
   })
   it('cuts the WAX places to the field', () => {
     expect(waxBands(5)).toEqual([
@@ -155,15 +206,44 @@ describe('prizes', () => {
 })
 
 describe('winsAhead', () => {
-  it('doubles and adds the round, a win at a time', () => {
-    /* Twelve players: 4, 4, 2, 1 fights. Only the final is a round of one. */
-    expect(winsAhead(10, 1, 4, [4, 4, 2, 1]).map((s) => s.points)).toEqual([21, 44, 92])
-    expect(winsAhead(0, 0, 4, [4, 4, 2, 1]).map((s) => s.points)).toEqual([0, 1, 4, 12])
+  it('adds 1, 3, 5, 7… a win at a time', () => {
+    expect(winsAhead(0, 0, 4).map((s) => s.points)).toEqual([1, 4, 9, 16])
+    /* A free pass is the opening win already: the same road from there. */
+    expect(winsAhead(PASS_POINTS, 1, 4).map((s) => s.points)).toEqual([4, 9, 16])
   })
-  it('counts the extra point a round of one fight always gets', () => {
-    /* The first real tournament: a one-fight opening round and the final. */
-    expect(winsAhead(0, 0, 3, roundSizes(5)).map((s) => s.points)).toEqual([1, 3, 9])
-    expect(winsAhead(10, 1, 3, roundSizes(5)).map((s) => s.points)).toEqual([21, 45])
+  it('follows however many rounds the tournament has', () => {
+    expect(Array.from({ length: 20 }, (_, r) => winPoints(r))).toEqual(
+      [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 33, 35, 37, 39],
+    )
+    expect(winsAhead(0, 0, 20)[19].points).toBe(400)
+  })
+})
+
+describe('finishes', () => {
+  it('lists every way 5 Dec could end, with its places and players', () => {
+    const rows = finishes(4, 15, roundSizes(15))
+    expect(rows.map((f) => [f.round, f.from, f.to, f.players, f.points])).toEqual([
+      [null, 1, 1, 1, 16],
+      [3, 2, 2, 1, 9],
+      [2, 3, 4, 2, 4],
+      [1, 5, 8, 4, 1],
+      [0, 9, 15, 7, 0],
+    ])
+  })
+  it("puts a small field's opening-round losers in the band their places fall in", () => {
+    /* Six players: two opening fights, two passes; the opening losers are 5th–6th. */
+    expect(finishes(3, 6, roundSizes(6)).map((f) => [f.from, f.to, f.players])).toEqual([
+      [1, 1, 1],
+      [2, 2, 1],
+      [3, 4, 2],
+      [5, 6, 2],
+    ])
+  })
+  it('grows with the rounds: a big field has a row for every round', () => {
+    const rows = finishes(7, 100, roundSizes(100))
+    expect(rows).toHaveLength(8)
+    expect(rows[rows.length - 1]).toMatchObject({ round: 0, from: 65, to: 100, points: 0 })
+    expect(rows[rows.length - 2]).toMatchObject({ round: 1, from: 33, to: 64, points: 1 })
   })
 })
 

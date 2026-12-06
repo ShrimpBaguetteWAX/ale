@@ -396,7 +396,7 @@ function at(d: Loaded, now: number, picks: Record<string, 1 | 2>, key: string) {
   const drawn = phase !== 'preparing' && phase !== 'signup'
   const passWallets = drawn ? passesFrom(history, d.field.slice(0, Number(d.stage.free_passes))
     .map((s) => ({ wallet: s.wallet, tag: s.playertag, avatar: s.avatar }))) : []
-  const runs = replay(history, passWallets, sizes)
+  const runs = replay(history, passWallets)
   const lost = new Set([...runs.values()].filter((r) => r.outIn !== null).map((r) => r.wallet))
 
   const stage: TournamentStage = {

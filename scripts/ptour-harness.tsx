@@ -9,6 +9,7 @@
  *
  *   ?state=before | signup | entered | drawing | draw | live | between |
  *          out | results | hof | big
+ *   &desk — the desktop's layout instead of the phone's
  */
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -259,7 +260,7 @@ function Harness() {
     const passes = seeded
       .slice(0, bracketOf(field.length).freePasses)
       .map((s) => ({ wallet: s.wallet, tag: s.playertag, avatar: s.avatar }))
-    const runs = replay(history, passesFrom(history, passes), sizes)
+    const runs = replay(history, passesFrom(history, passes))
     alive = field
       .filter((s) => !lost.has(s.wallet))
       .map((s) => ({ ...s, reward_points: runs.get(s.wallet)?.points ?? 0 }))
@@ -291,6 +292,7 @@ function Harness() {
         weather={WEATHER}
         rolls={WEATHER.map((w) => w.weather!)}
         legend={new Map([['p10.wam', false], ['p11.wam', false]])}
+        layout={new URLSearchParams(location.search).has('desk') ? 'desktop' : 'phone'}
         past={past}
         ringFighters={[
           { fighter_id: 1, classname: 'juggernaut', racename: 'khaured' },
