@@ -177,6 +177,62 @@ export function replay(history: TournamentMatchup[][], passes: Entrant[]): Map<s
 }
 
 /**
+ * Every player's seed, read off the draw — no signup rows needed, so it
+ * still works once the chain has erased them.
+ *
+ * `create_matchups` pairs the first round strictly by seed: fight i puts
+ * seed passes + 1 + i against seed players − i. The free passes are seeds
+ * 1 to passes, and the second round, drawn by seed again — the top half in
+ * order, then the bottom half from the last fight back — puts them in order
+ * among themselves. Where the second round is not drawn yet, `passes` is
+ * taken to be in seed order already.
+ */
+export function seedsFrom(
+  history: TournamentMatchup[][],
+  players: number,
+  sizes: number[],
+  passes: Entrant[],
+): Map<string, number> {
+  const seeds = new Map<string, number>()
+  const first = [...(history[0] ?? [])].sort((a, b) => a.index - b.index)
+  if (!first.length) return seeds
+  const passCount = Math.max(0, players - 2 * (sizes[0] ?? 0))
+  for (const m of first) {
+    if (m.wallet_player1) seeds.set(m.wallet_player1, passCount + 1 + m.index)
+    if (m.wallet_player2) seeds.set(m.wallet_player2, players - m.index)
+  }
+  if (!passCount) return seeds
+  const second = [...(history[1] ?? [])].sort((a, b) => a.index - b.index)
+  const bySeed = [
+    ...second.map((m) => m.wallet_player1),
+    ...[...second].reverse().map((m) => m.wallet_player2),
+  ].filter((w) => !!w && !seeds.has(w))
+  const order = [...new Set([...bySeed, ...passes.map((p) => p.wallet).filter((w) => !seeds.has(w))])]
+  order.slice(0, passCount).forEach((w, i) => seeds.set(w, i + 1))
+  return seeds
+}
+
+/**
+ * The places players share where they stand level on points: both
+ * semi-finalists hold places 3–4, and are both ranked 3rd. `reward_payout`
+ * breaks the tie by wallet name, which says nothing about who did better,
+ * and pays them the same.
+ */
+export function placeBands<T extends { wallet: string; points: number }>(
+  order: T[],
+): Map<string, { from: number; to: number }> {
+  const bands = new Map<string, { from: number; to: number }>()
+  let i = 0
+  while (i < order.length) {
+    let j = i
+    while (j + 1 < order.length && order[j + 1].points === order[i].points) j++
+    for (let k = i; k <= j; k++) bands.set(order[k].wallet, { from: i + 1, to: j + 1 })
+    i = j + 1
+  }
+  return bands
+}
+
+/**
  * The payout table's order: most points first.
  *
  * `payout` is read through an index on `UINT64_MAX - reward_points`, so ties

@@ -23,6 +23,7 @@ import {
   chainTime,
   crewFaces,
   freePassCount,
+  seedOrder,
   type CrewFace,
   type EntryBlock,
   type TimelineStep,
@@ -37,10 +38,12 @@ import {
   finishes,
   PASS_POINTS,
   payoutOrder,
+  placeBands,
   prizesOf,
   replay,
   roundName,
   roundSizes,
+  seedsFrom,
   stripCells,
   tlmFor,
   waxFor,
@@ -245,6 +248,12 @@ interface Board {
   /** Everyone with points, in the payout table's order. */
   order: Run[]
   rankOf: (wallet: string) => number
+  /** Where a player stands: players level on points share the best of their places, so both semi-finalists are 3rd; "" for nobody. */
+  placeOf: (wallet: string) => string
+  /** The same shared rank as a number: 3 for both semi-finalists; 0 for nobody. */
+  levelOf: (wallet: string) => number
+  /** A player's seed, 1 for the best team; 0 where it is not known. */
+  seedOf: (wallet: string) => number
   passes: Entrant[]
   /** A round with fewer rows than fights is still being drawn. */
   drawing: (round: number) => boolean
@@ -300,6 +309,10 @@ function useBoard(
 
     const order = payoutOrder([...runs.values()])
     const ranks = new Map(order.map((r, i) => [r.wallet, i + 1]))
+    const bands = placeBands(order)
+    /* Off the draw once there is one; before it, the signup rows in seed order. */
+    const drawn = seedsFrom(history, players, sizes, passes)
+    const seeds = drawn.size ? drawn : new Map(seedOrder(field).map((s, i) => [s.wallet, i + 1]))
     const current = Math.min(Number(stage?.current_round ?? 0), rounds)
     return {
       rounds,
@@ -312,6 +325,12 @@ function useBoard(
       runs,
       order,
       rankOf: (w: string) => ranks.get(w) ?? 0,
+      placeOf: (w: string) => {
+        const b = bands.get(w)
+        return b ? place(b.from) : ''
+      },
+      levelOf: (w: string) => bands.get(w)?.from ?? 0,
+      seedOf: (w: string) => seeds.get(w) ?? 0,
       passes,
       drawing: (r: number) => (history[r]?.length ?? 0) < (sizes[r] ?? 0),
       name: (r: number, short = false) => roundName(r, rounds, opening, short),
@@ -2511,7 +2530,7 @@ function StatusCard({ board, mine, wallet, history, now, onSeeFights }: {
           </div>
           <div>
             <small>Place now</small>
-            <b className="mono">{rank ? place(rank) : '—'}</b>
+            <b className="mono">{rank ? board.placeOf(wallet) : '—'}</b>
           </div>
           {/* What this place pays: the WAX when it pays any, and the TLM either way. */}
           <div className="ptour__rewards">
@@ -2541,7 +2560,7 @@ function StatusCard({ board, mine, wallet, history, now, onSeeFights }: {
         <div>
           <h2 className="ptour__state is-in">You're still in</h2>
           <p className="ptour__sub">
-            <b>{points}</b> point{points === 1 ? '' : 's'} · {rank ? `${place(rank)} right now` : 'unranked'}
+            <b>{points}</b> point{points === 1 ? '' : 's'} · {rank ? `${board.placeOf(wallet)} right now` : 'unranked'}
             {' · '}
             {wax(waxFor(board.prizes, rank))} WAX
           </p>
@@ -2944,7 +2963,7 @@ function Results(p: PhoneTournamentProps & {
           const x = paid(r.wallet)
           return (
             <div key={r.wallet} className={`ptour__tr${r.wallet === p.wallet ? ' is-me' : ''}`}>
-              <b className="mono">{x.rank}</b>
+              <b className="mono">{board.levelOf(r.wallet) || x.rank}</b>
               <PlayerAvatar id={r.avatar} name={r.tag} className="ptour__sideav" size={30} />
               <span className="ptour__who">
                 <span>{r.tag || r.wallet}</span>
@@ -3222,7 +3241,7 @@ function AllFights({ p, champion, onBack }: {
         <span>
           <b>{e.tag || e.wallet}</b>
           {e.wallet === p.wallet ? ' · you' : ''}
-          <small>{place(board.rankOf(e.wallet))}</small>
+          <small>{board.seedOf(e.wallet) ? `Seed ${board.seedOf(e.wallet)}` : ''}</small>
         </span>
       </button>
     )
@@ -3284,7 +3303,7 @@ function AllFights({ p, champion, onBack }: {
                   className={`ptour__afpl${r.wallet === view.who ? ' is-sel' : ''}${r.wallet === p.wallet ? ' is-me' : ''}`}
                   onClick={() => openPlayer(r.wallet)}
                 >
-                  <b className="mono">{place(board.rankOf(r.wallet))}</b>
+                  <b className="mono">{board.placeOf(r.wallet)}</b>
                   <PlayerAvatar id={r.avatar} name={r.tag} className="ptour__afav" size={30} />
                   <span>
                     {r.tag || r.wallet}
@@ -3351,7 +3370,7 @@ function AllFights({ p, champion, onBack }: {
                 <span className="ptour__kick ptour__kick--gold">Road to the crown</span>
                 <h3>
                   {shown.wallet === p.wallet ? 'Your road' : `${shown.tag || shown.wallet}'s road`} ·{' '}
-                  {place(board.rankOf(shown.wallet))} of {formatNumber(started)}
+                  {board.placeOf(shown.wallet)} of {formatNumber(started)}
                 </h3>
                 <RoadMap
                   board={board}
@@ -3563,7 +3582,7 @@ function RoadResults({ p, champion, runnerUp, semis, final, paid, round, onRound
                   {meChamp ? 'You are the champion' : 'Your result'}
                 </span>
                 <div className="ptour__roadplace">
-                  <b className="mono">{place(mePaid.rank)}</b>
+                  <b className="mono">{board.placeOf(p.wallet)}</b>
                   <small>
                     of {formatNumber(started)} · {mePaid.points} point{mePaid.points === 1 ? '' : 's'}
                   </small>
@@ -3724,7 +3743,7 @@ function PhoneRun({ board, history, wallet, champion, runnerUp, semis, paid, onW
             <span className={`ptour__kick ${meChamp ? 'ptour__kick--gold' : 'ptour__kick--cyan'}`}>
               {meChamp ? 'You are the champion' : 'You'}
             </span>
-            <b className="mono">{place(mine.rank)}</b>
+            <b className="mono">{board.placeOf(wallet)}</b>
           </div>
           <div className="ptour__ribbonpay">
             <span className="mono">
@@ -3869,7 +3888,7 @@ function PhoneAllFights({ p, champion, onBack }: {
         <span>
           <b>{e.tag || e.wallet}</b>
           {e.wallet === p.wallet ? ' · you' : ''}
-          <small>{place(board.rankOf(e.wallet))}</small>
+          <small>{board.seedOf(e.wallet) ? `Seed ${board.seedOf(e.wallet)}` : ''}</small>
         </span>
       </button>
     )
@@ -3975,7 +3994,7 @@ function PhoneAllFights({ p, champion, onBack }: {
             <div>
               <b>{shown.wallet === p.wallet ? 'Your road' : `${shown.tag || shown.wallet}'s road`}</b>
               <small>
-                {place(board.rankOf(shown.wallet))} · {shown.points} pt{shown.points === 1 ? '' : 's'}
+                {board.placeOf(shown.wallet)} · {shown.points} pt{shown.points === 1 ? '' : 's'}
               </small>
             </div>
           </section>
@@ -4003,7 +4022,7 @@ function PhoneAllFights({ p, champion, onBack }: {
                 className={`ptour__pafpl${r.wallet === p.wallet ? ' is-me' : ''}${r.wallet === champion?.wallet ? ' is-champ' : ''}`}
                 onClick={() => setWho(r.wallet)}
               >
-                <b className="mono">{place(board.rankOf(r.wallet))}</b>
+                <b className="mono">{board.placeOf(r.wallet)}</b>
                 <PlayerAvatar id={r.avatar} name={r.tag} className="ptour__pafav" size={30} />
                 <span>
                   {r.tag || r.wallet}

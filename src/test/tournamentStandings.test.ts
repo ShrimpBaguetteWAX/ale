@@ -6,10 +6,12 @@ import {
   PASS_POINTS,
   passesFrom,
   payoutOrder,
+  placeBands,
   prizesOf,
   replay,
   roundName,
   roundSizes,
+  seedsFrom,
   stripCells,
   tlmFor,
   waxBands,
@@ -149,6 +151,48 @@ describe('replay', () => {
   it('falls back to the given passes before the second round is drawn', () => {
     const passes = passesFrom([OCT24[0]], [{ wallet: SHADE[0], tag: 'Shade', avatar: 0 }])
     expect(passes.map((p) => p.tag)).toEqual(['Shade'])
+  })
+})
+
+describe('seedsFrom', () => {
+  it('reads every seed of 5 Dec off the draw', () => {
+    const seeds = seedsFrom(DEC5, 15, roundSizes(15), passesFrom(DEC5, []))
+    const bySeed = [...seeds.entries()].sort((a, b) => a[1] - b[1]).map(([w]) => w)
+    /* The order the signup scores gave: 650, 640, 480, 280 … and ties by signup time. */
+    expect(bySeed).toEqual([
+      'tbgo2.c.wam', 'fkwaa.c.wam', 'kqzjg.wam', 'onabs.wam', '2y3ri.wam', 'frdb2.wam', 'xtnr2.wam', 'lhc.o.c.wam',
+      '4rybc.wam', 'kzye1ciaalqd', 'r3ebc.wam', 'nubrain12345', '.cxaa.c.wam', 'ylir4.wam', '1x1ci.wam',
+    ])
+  })
+  it('orders several free passes by the second round', () => {
+    /* Six players: seeds 1 and 2 pass; 3 v 6 and 4 v 5 open. The second round is drawn by seed. */
+    const six: TournamentMatchup[][] = [
+      [bout(0, w('s3'), w('s6'), 'player1'), bout(1, w('s4'), w('s5'), 'player2')],
+      [bout(0, w('s1'), w('s5'), ''), bout(1, w('s2'), w('s3'), '')],
+    ]
+    const passes = [{ wallet: 's2', tag: '', avatar: 0 }, { wallet: 's1', tag: '', avatar: 0 }]
+    const seeds = seedsFrom(six, 6, roundSizes(6), passes)
+    expect(['s1', 's2', 's3', 's4', 's5', 's6'].map((x) => seeds.get(x))).toEqual([1, 2, 3, 4, 5, 6])
+  })
+  it('knows nothing before the draw', () => {
+    expect(seedsFrom([], 15, roundSizes(15), []).size).toBe(0)
+  })
+})
+
+describe('placeBands', () => {
+  it('lets players level on points share their places', () => {
+    const order = payoutOrder([
+      { wallet: 'champ', points: 16 },
+      { wallet: 'second', points: 9 },
+      { wallet: 'r3ebc.wam', points: 4 },
+      { wallet: '2y3ri.wam', points: 4 },
+      { wallet: 'q', points: 1 },
+    ])
+    const bands = placeBands(order)
+    expect(bands.get('2y3ri.wam')).toEqual({ from: 3, to: 4 })
+    expect(bands.get('r3ebc.wam')).toEqual({ from: 3, to: 4 })
+    expect(bands.get('champ')).toEqual({ from: 1, to: 1 })
+    expect(bands.get('q')).toEqual({ from: 5, to: 5 })
   })
 })
 
