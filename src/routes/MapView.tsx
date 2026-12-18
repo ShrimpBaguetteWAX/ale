@@ -15,6 +15,7 @@ import { unrevealedTavernHere } from '@/tavern/rules'
 import type { Land, LandsConfig } from '@/chain/types'
 import { MapCanvas, type ZoomApi } from '@/map/MapCanvas'
 import { QuestClaims, useClaimableQuests } from '@/map/MapQuests'
+import { ArenaOverview } from '@/map/ArenaOverview'
 import { shortSpan } from '@/map/tileSteps'
 import { hotKey, hottestLands } from '@/map/hot'
 import {
@@ -278,7 +279,7 @@ const CHEV = (dir: 'left' | 'right') => (
 )
 
 /** What is open on the rail or the pill: one at a time. */
-type Panel = 'planets' | 'legend' | 'quests'
+type Panel = 'planets' | 'legend' | 'quests' | 'arenas'
 
 export default function MapView() {
   const player = useGame((s) => s.player)!
@@ -326,6 +327,10 @@ export default function MapView() {
   */
   const [jump, setJump] = useState<Planet | null>(null)
   const [travelError, setTravelError] = useState<string | null>(null)
+  /* A trip asked for from the arena list: set off once the map has the tile and its cost. */
+  const [autoTravel, setAutoTravel] = useState<string | null>(null)
+  /* A tile the arena list asked the map to centre on. */
+  const [focus, setFocus] = useState<{ x: number; y: number; token: number } | null>(null)
   const [panel, setPanel] = useState<Panel | null>(null)
   /*
      On a phone the rail is folded behind one corner button; this is whether
@@ -567,10 +572,19 @@ export default function MapView() {
     }
   }, [owners, tags])
 
+  /* A tile the arena list picked on another planet, applied once that planet is on screen. */
+  const pendingPick = useRef<{ planet: Planet; x: number; y: number } | null>(null)
   useEffect(() => {
-    setSelected(null)
+    const pick = pendingPick.current
+    pendingPick.current = null
     setTravelError(null)
     setLoadError(null)
+    if (pick && pick.planet === planet) {
+      setSelected({ x: pick.x, y: pick.y })
+      setFocus((f) => ({ x: pick.x, y: pick.y, token: (f?.token ?? 0) + 1 }))
+      return
+    }
+    setSelected(null)
     if (planet === player.planet) setRecenter((n) => n + 1)
   }, [planet, player.planet])
 
@@ -712,6 +726,7 @@ export default function MapView() {
 
   const handleSelect = useCallback((c: { x: number; y: number }, byTouch?: boolean) => {
     setSelected(c)
+    setAutoTravel(null)
     setTravelError(null)
     /* A tap on the map is also how a menu is put away. */
     setPanel(null)
@@ -866,6 +881,40 @@ export default function MapView() {
       setTravelling(false)
     }
   }
+
+  /*
+     From the arena list: show the arena (switch planet, select its tile,
+     centre on it), and for Travel also set off as soon as the map has priced
+     the trip, through the same doTravel the gold tag uses.
+  */
+  const showArena = (p: Planet, x: number, y: number) => {
+    setPanel(null)
+    setRailOpen(false)
+    setArmed(true)
+    setTravelError(null)
+    setAutoTravel(null)
+    if (p === planet) {
+      setSelected({ x, y })
+      setFocus((f) => ({ x, y, token: (f?.token ?? 0) + 1 }))
+    } else {
+      /* The planet change clears the selection; the pick waits for it. */
+      pendingPick.current = { planet: p, x, y }
+      setPlanet(p)
+    }
+  }
+  const travelToArena = (p: Planet, x: number, y: number) => {
+    showArena(p, x, y)
+    setAutoTravel(`${p}:${x},${y}`)
+  }
+  useEffect(() => {
+    if (!autoTravel || travelling || !selected) return
+    if (autoTravel !== `${planet}:${selected.x},${selected.y}`) return
+    if (!land || cost === null) return
+    setAutoTravel(null)
+    if (canAfford) void doTravel()
+    // doTravel is rebuilt every render; the trip waits on these.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoTravel, travelling, selected, planet, land, cost, canAfford])
 
   const dungeonLockedHere =
     !!land &&
@@ -1197,6 +1246,7 @@ export default function MapView() {
           selected={selected}
           onSelect={handleSelect}
           recenterToken={recenter}
+          focus={focus}
           lowFx={lowFx}
           boostDecayPerHour={landsConfig?.boost_decay_per_hour ?? 0}
           lockedLands={lockedLands}
@@ -1276,6 +1326,30 @@ export default function MapView() {
               <img src={asset('/assets/icons/menu/briefing.svg')} alt="" />
               {chores > 0 && <span className="maprail__badge">{chores}</span>}
             </Link>
+            <div className="maprail__slot">
+              <button
+                type="button"
+                className="maprail__btn maprail__btn--arenas"
+                aria-expanded={panel === 'arenas'}
+                onClick={() => togglePanel('arenas')}
+                data-tip="Arenas"
+                aria-label="Every arena"
+              >
+                <img src={asset('/assets/icons/arena.svg')} alt="" />
+              </button>
+              {panel === 'arenas' && (
+                <div className="mapoverlay railpop railpop--arenas">
+                  <ArenaOverview
+                    landsByPlanet={landsByPlanet}
+                    arenasByPlanet={arenasByPlanet}
+                    held={held}
+                    onTravel={travelToArena}
+                    onShow={showArena}
+                    boostDecayPerHour={landsConfig?.boost_decay_per_hour ?? 0}
+                  />
+                </div>
+              )}
+            </div>
             {claimable.length > 0 && (
               <div className="maprail__slot">
                 <button

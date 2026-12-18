@@ -1,0 +1,363 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import type { Planet } from '@/chain/config'
+import type { Land } from '@/chain/types'
+import { travelCost } from '@/chain/landId'
+import { useGame } from '@/state/useGame'
+import { useConfig, useLazyConfig } from '@/state/useConfig'
+import { fetchRoster } from '@/dungeon/queries'
+import { withNumericIds } from '@/dungeon/rules'
+import type { BattleFighter, RosterFighter } from '@/dungeon/types'
+import { TEAM_SIZE } from '@/dungeon/types'
+import { ARENA_POWER_FULL, applyArenaPower, arenaMaintained } from '@/arena/rules'
+import { fetchArenaPower, type CapturedArena } from '@/arena/queries'
+import { autoPickFighters } from '@/fight/autopick'
+import { eligibleFighters, readAutoPickPrefs } from '@/fight/autopickModes'
+import { matchupsFor } from '@/fight/matchup'
+import { teamOdds } from '@/fight/odds'
+import { fieldedStats } from '@/fight/scaling'
+import { planetRoute } from '@/map/route'
+import { shortSpan } from '@/map/tileSteps'
+import type { LiveArena } from '@/map/planetStatus'
+import { boostShown, liveBoostPercent } from '@/map/terrain'
+import { asset } from '@/assets'
+
+/**
+ * Every arena on every planet, from a tile on the map's rail.
+ *
+ * The player's own come first with how long they have held them. Every other
+ * one carries the chance to win it and the way there: Travel with the energy
+ * it costs, or Fight when the player is already standing on it.
+ *
+ * The chance is the Arena screen's own: Auto-pick's five (the player's saved
+ * pool) against the stored defenders at the arena's current power, fought
+ * `teamOdds`' hundred times. Two things the Arena screen adds are left out,
+ * because neither is known from here: the crew-and-weapon sixth, which the
+ * player picks on arrival, and the weather, which is rolled when they travel.
+ * Worked out one arena at a time after the panel opens, so it never holds up
+ * the map.
+ */
+
+type Sort = 'chance' | 'near' | 'planet'
+
+const MINE_OPEN = 'al.map.arenas.mineOpen'
+const planetName = (p: string) => p.charAt(0).toUpperCase() + p.slice(1)
+
+interface Row {
+  key: string
+  planet: Planet
+  land: Land
+  live?: { fighters: BattleFighter[]; last_fight?: string }
+  mine: boolean
+  /** When the player took it, for "held". */
+  since?: number
+  here: boolean
+  cost: number | null
+}
+
+/**
+ * Win chances by arena key; null = nothing to fight (an empty arena that is
+ * open), 'closed' = the contract has cleared it (`arena_cleared`).
+ */
+type Chances = Record<string, number | null | 'closed'>
+
+export function ArenaOverview({
+  landsByPlanet,
+  arenasByPlanet,
+  held,
+  onTravel,
+  onShow,
+  boostDecayPerHour,
+}: {
+  landsByPlanet: Partial<Record<Planet, Land[]>>
+  arenasByPlanet: Partial<Record<Planet, LiveArena[]>>
+  held: CapturedArena[]
+  onTravel: (planet: Planet, x: number, y: number) => void
+  onShow: (planet: Planet, x: number, y: number) => void
+  /** lands.ale config, to age the stored boost forward the way the map does. */
+  boostDecayPerHour: number
+}) {
+  const player = useGame((s) => s.player)!
+  const config = useGame((s) => s.config)
+  const { levelMod, ageDecay, caps } = useConfig()
+  const tauntDeduction = useLazyConfig('fightCost')
+  const [sort, setSort] = useState<Sort>('chance')
+  /* Your own can run to dozens; folded, the ones to take come first. Remembered. */
+  const [mineOpen, setMineOpen] = useState(() => localStorage.getItem(MINE_OPEN) !== '0')
+  const toggleMine = () =>
+    setMineOpen((v) => {
+      localStorage.setItem(MINE_OPEN, v ? '0' : '1')
+      return !v
+    })
+  const [roster, setRoster] = useState<RosterFighter[] | null>(null)
+  const [chances, setChances] = useState<Chances>({})
+
+  useEffect(() => {
+    let cancelled = false
+    void fetchRoster(player.wallet)
+      .then((r) => !cancelled && setRoster(r))
+      .catch(() => !cancelled && setRoster([]))
+    return () => {
+      cancelled = true
+    }
+  }, [player.wallet])
+
+  const rows = useMemo(() => {
+    const out: Row[] = []
+    const now = Date.now()
+    for (const [p, lands] of Object.entries(landsByPlanet) as [Planet, Land[]][]) {
+      for (const land of lands ?? []) {
+        const b = land.buildings[0]
+        if (String(b?.building_name) !== 'arena') continue
+        /*
+           Only what the map draws. Below 1% boost (aged forward) the map
+           leaves a building off, and that is also where the contract's check
+           empties an arena and closes it; one not maintained at all is closed
+           too. Neither can be fought, so neither is listed.
+        */
+        if (!arenaMaintained(land)) continue
+        if (!boostShown(liveBoostPercent(Number(b.boost_score ?? 0), String(b.boost_score_update ?? ''), boostDecayPerHour))) continue
+        const key = `${p}.${land.land_id}`
+        const live = arenasByPlanet[p]?.find((a) => a.land_id === land.land_id) as Row['live'] | undefined
+        const cap = held.find((h) => h.planet === p && h.land_id === land.land_id)
+        const mine = !!cap || !!live?.fighters?.some((f) => f.owner === player.wallet)
+        const sinceRaw = cap?.captured_at || (mine ? live?.last_fight : undefined)
+        const since = sinceRaw ? Date.parse(sinceRaw + 'Z') : undefined
+        const here = p === player.planet && land.x === player.x && land.y === player.y
+        const cost = !config
+          ? null
+          : here
+            ? 0
+            : p === player.planet
+              ? travelCost(player, land, config, false)
+              : (planetRoute(player, land, p, landsByPlanet[player.planet], land, config)?.cost ?? null)
+        out.push({
+          key,
+          planet: p,
+          land,
+          live,
+          mine,
+          since: since !== undefined && Number.isFinite(since) && since <= now ? since : undefined,
+          here,
+          cost,
+        })
+      }
+    }
+    return out
+  }, [landsByPlanet, arenasByPlanet, held, player, config, boostDecayPerHour])
+
+  /* The chances, one arena at a time, yielding between them. */
+  useEffect(() => {
+    if (!roster || tauntDeduction === undefined) return
+    let cancelled = false
+    const todo = rows.filter((r) => !r.mine && !(r.key in chances))
+    if (!todo.length) return
+    const pool = eligibleFighters(roster, readAutoPickPrefs())
+    void (async () => {
+      for (const r of todo) {
+        if (cancelled) return
+        const stored = withNumericIds(r.live?.fighters ?? [])
+        let chance: Chances[string] = null
+        /*
+           The contract's own word on whether it is open. An arena whose boost
+           ran out is emptied and marked cleared by `chkarenascr`, and
+           `playarena` refuses it until the owner boosts it again; the stored
+           boost on the land can still read above zero, so the land alone
+           cannot tell.
+        */
+        const check = await fetchArenaPower(r.planet, r.land.land_id).catch(() => undefined)
+        if (cancelled) return
+        const power = check ? Number(check.arena_power) : ARENA_POWER_FULL
+        if (check && Number(check.arena_cleared)) {
+          chance = 'closed'
+        } else if (stored.length) {
+          /* As the Arena screen fields them, minus the weather (not rolled yet). */
+          const fielded = applyArenaPower(
+            stored.map((f) => fieldedStats(f, f.level, f.creation_date, levelMod, ageDecay)),
+            power,
+          )
+          const ids = autoPickFighters(pool, matchupsFor(pool, fielded, levelMod, ageDecay), TEAM_SIZE)
+          const byId = new Map(pool.map((f) => [f.fighter_id, f]))
+          const odds = teamOdds({
+            picked: ids.map((id) => byId.get(id)).filter(Boolean) as RosterFighter[],
+            nft: null,
+            enemies: stored,
+            scaling: { venue: 'arena', power, fullPower: ARENA_POWER_FULL },
+            tauntDeduction,
+            fielding: { weather: null, caps, levelMod, ageDecay },
+          })
+          chance = odds ? odds.winRate : 0
+        }
+        setChances((prev) => ({ ...prev, [r.key]: chance }))
+        await new Promise((res) => setTimeout(res, 0))
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+    // `chances` is read only to skip what is done; adding it would restart the walk after every arena.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, roster, tauntDeduction, levelMod, ageDecay, caps])
+
+  const energy = player.activestats.action_points
+  const mine = rows.filter((r) => r.mine).sort((a, b) => (a.since ?? 0) - (b.since ?? 0))
+  const rest = rows
+    /* Closed by the contract's own check (`arena_cleared`): not listed. */
+    .filter((r) => !r.mine && chances[r.key] !== 'closed' && (sort !== 'planet' || r.planet === player.planet))
+    .sort((a, b) => {
+      if (sort === 'chance') {
+        const val = (k: string) => {
+          const c = chances[k]
+          return c === null ? 1.01 : typeof c === 'number' ? c : -1
+        }
+        const ca = val(a.key)
+        const cb = val(b.key)
+        if (ca !== cb) return cb - ca
+      }
+      return (a.cost ?? 1e9) - (b.cost ?? 1e9)
+    })
+  const listed = rows.filter((r) => chances[r.key] !== 'closed')
+  const planets = new Set(listed.map((r) => r.planet)).size
+  const loading = Object.keys(landsByPlanet).length < 6
+
+  const name = (r: Row) => (
+    <b>
+      {planetName(r.planet)} <em>{r.land.x}·{r.land.y}</em>
+    </b>
+  )
+  const art = <img className="ar__art" src={asset('/assets/buildings/arena.webp')} alt="" />
+  const defenders = (r: Row) => {
+    const n = r.live?.fighters?.length ?? 0
+    return n ? `${n} defender${n === 1 ? '' : 's'}` : 'No defenders'
+  }
+
+  const row = (r: Row) => {
+    const show = () => onShow(r.planet, r.land.x, r.land.y)
+    if (r.mine)
+      return (
+        <li key={r.key} className="ar ar--mine" onClick={show}>
+          {art}
+          <span className="ar__name">
+            {name(r)}
+            <small>Held by you · {defenders(r)}</small>
+          </span>
+          <span className="ar__held">
+            <b>{r.since ? shortSpan(Date.now() - r.since) : '–'}</b>
+            <small>Held</small>
+          </span>
+        </li>
+      )
+    /* 'closed' rows are filtered out before they get here. */
+    const c = chances[r.key] as number | null | undefined
+    const odds =
+      c === undefined ? (
+        <span className="ar__odds ar__odds--wait">…</span>
+      ) : c === null ? (
+        <span className="ar__odds ar__odds--good" title="Nobody defends it: the first challenger takes it without a fight">
+          100%
+          <span>
+            <i style={{ width: '100%' }} />
+          </span>
+        </span>
+      ) : (
+        <span
+          className={`ar__odds ar__odds--${c >= 0.6 ? 'good' : c >= 0.4 ? 'even' : 'bad'}`}
+          title={`Auto-pick's five win ${Math.round(c * 100)} of 100 simulated fights here (no crew card, no weather)`}
+        >
+          {Math.round(c * 100)}%
+          <span>
+            <i style={{ width: `${Math.round(c * 100)}%` }} />
+          </span>
+        </span>
+      )
+    const short = r.cost !== null && r.cost > energy
+    const action = r.here ? (
+      <Link className="ar__go ar__go--fight" to="/arena" onClick={(e) => e.stopPropagation()}>
+        Fight
+      </Link>
+    ) : r.cost === null ? (
+      <span className="ar__note">No way there</span>
+    ) : (
+      <button
+        type="button"
+        className={`ar__go${short ? ' ar__go--short' : ''}`}
+        disabled={short}
+        onClick={(e) => {
+          e.stopPropagation()
+          onTravel(r.planet, r.land.x, r.land.y)
+        }}
+        title={short ? `You have ${energy} energy` : `Travel to ${planetName(r.planet)} ${r.land.x}·${r.land.y}`}
+      >
+        {short ? 'Need' : 'Travel'}
+        <span className="ar__cost">
+          <img src={asset('/assets/icons/energy.svg')} alt="energy" />
+          {r.cost}
+        </span>
+      </button>
+    )
+    return (
+      <li key={r.key} className="ar" onClick={show}>
+        {art}
+        <span className="ar__name">
+          {name(r)}
+          <small>
+            {r.here && <i>You are here · </i>}
+            {defenders(r)}
+          </small>
+        </span>
+        {odds}
+        {action}
+      </li>
+    )
+  }
+
+  return (
+    <div className="arenas">
+      <div className="arenas__top">
+        <div className="arenas__head">
+          <span className="arenas__title">Arenas</span>
+          <span className="arenas__count">
+            {listed.length} on {planets} planet{planets === 1 ? '' : 's'}
+            {loading ? ' so far' : ''}
+          </span>
+          <span className="arenas__energy" title="Your energy">
+            <img src={asset('/assets/icons/energy.svg')} alt="" />
+            {energy.toLocaleString()}
+          </span>
+        </div>
+        <div className="arenas__sort" role="group" aria-label="Order">
+          {(
+            [
+              ['chance', 'Best chance'],
+              ['near', 'Nearest'],
+              ['planet', 'This planet'],
+            ] as const
+          ).map(([k, label]) => (
+            <button key={k} type="button" aria-pressed={sort === k} onClick={() => setSort(k)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="arenas__list">
+        {mine.length > 0 && (
+          <>
+            <button type="button" className="arenas__group arenas__group--fold" aria-expanded={mineOpen} onClick={toggleMine}>
+              Yours · {mine.length}
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </button>
+            {mineOpen && <ul>{mine.map(row)}</ul>}
+          </>
+        )}
+        <div className="arenas__group">To take · {rest.length}</div>
+        {rest.length ? <ul>{rest.map(row)}</ul> : <p className="arenas__empty">No arena on {planetName(player.planet)}.</p>}
+      </div>
+      <p className="arenas__foot">
+        Chance = Auto-pick's five against the defenders, as on the Arena screen, before you add a crew card and
+        before the weather is rolled. Travel cost is energy from where you stand, portals included.
+      </p>
+    </div>
+  )
+}

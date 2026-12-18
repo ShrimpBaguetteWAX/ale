@@ -41,6 +41,8 @@ export interface MapCanvasProps {
   onSelect: (coords: { x: number; y: number }, byTouch?: boolean) => void
   /** Bumping this recentres the view on the player. */
   recenterToken?: number
+  /** A tile to centre on; a new token moves the view there (the arena list uses it). */
+  focus?: { x: number; y: number; token: number } | null
   /**
    * Bands of the map covered by something opaque, in CSS pixels.
    *
@@ -585,6 +587,7 @@ export function MapCanvas({
   selected,
   onSelect,
   recenterToken = 0,
+  focus = null,
   insetTop = 0,
   insetBottom = 0,
   lowFx = false,
@@ -1690,6 +1693,13 @@ export function MapCanvas({
      because `centerOn` is in the dependency list and must not be able to
      trigger a jump on its own.
   */
+  const honouredFocus = useRef(0)
+  useEffect(() => {
+    if (!focus || honouredFocus.current === focus.token) return
+    honouredFocus.current = focus.token
+    centerOn(focus.x, focus.y)
+  }, [focus, centerOn])
+
   const honouredRecenter = useRef(recenterToken)
   useEffect(() => {
     if (!recenterToken || honouredRecenter.current === recenterToken) return
