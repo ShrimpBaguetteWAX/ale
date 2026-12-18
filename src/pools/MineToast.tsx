@@ -24,7 +24,7 @@ const PER_ROW_MS = 1000
  * seconds the chain takes to answer are not seconds of nothing. When the
  * receipt arrives it becomes the result: one row per currency the mine paid,
  * the amount in gold. Then it goes by itself — later for more rows, never
- * while a finger or the pointer is on it — or with ×, or a swipe down.
+ * while a finger or the pointer is on it — or with a tap, ×, or a swipe down.
  *
  * The receipt only knows a total per currency, so Mine ×3 is one row per
  * currency for all three, not a row per mine. TLM and Shards are never added
@@ -67,6 +67,8 @@ export function MineToast({
       role="status"
       aria-live="polite"
       {...grip}
+      /* A tap or click anywhere on it closes it, as × does. */
+      onClick={onClose}
       onPointerEnter={() => setHeld(true)}
       onPointerLeave={() => setHeld(false)}
       onPointerDown={(e) => {

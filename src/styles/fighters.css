@@ -4073,8 +4073,16 @@ h2.drost__bname {
   margin-top: 24px;
 }
 /* No health bar outside a fight: the name sits down on the strip. */
+/*
+ * The name a step up on every card, ascended or not, so the line under it
+ * (the experience strip, or an ascended fighter's stars in its place) has
+ * room above the frame and the names stay level across a row.
+ */
 .rocard .gcard__name {
-  bottom: calc(var(--u) * 0.95);
+  bottom: calc(var(--u) * 1.5);
+}
+.rocard .gcard__chg {
+  bottom: calc(var(--u) * 1.02);
 }
 .rocard:hover:not(.is-picked) .gcard {
   transform: translateY(calc(var(--u) * -0.6));
@@ -4241,17 +4249,6 @@ h2.drost__bname {
   pointer-events: none;
   animation: rocard-rise 2.2s ease-out infinite;
 }
-.rocard__asc {
-  position: absolute;
-  z-index: 5;
-  left: calc(var(--u) * 0.25);
-  top: calc(var(--u) * 2.05);
-  font-family: var(--font-display);
-  font-size: max(6px, calc(var(--u) * 0.55));
-  font-weight: 900;
-  color: #ffd979;
-  text-shadow: 0 1px 2px #000;
-}
 .rocard__mk {
   position: absolute;
   z-index: 5;
@@ -4303,6 +4300,13 @@ h2.drost__bname {
 }
 :root[data-fx='low'] .rocard__mote {
   display: none;
+}
+/*
+ * Experience in green, a shade deeper than the full strip below, so the
+ * only gold at a card's foot is an ascended fighter's stars.
+ */
+.rocard .gcard__chg i {
+  background: #2fbf7d;
 }
 /* At the top of the ladder: nothing left to earn, the strip full and green. */
 .rocard .is-max .gcard__chg i {
@@ -4973,6 +4977,16 @@ h2.drost__bname {
 .hold__chip b.is-down {
   color: #ff8a9a;
 }
+.hold__chip.is-asc {
+  box-shadow: inset 0 0 0 1px rgb(255 217 121 / 80%);
+  color: #ffd979;
+}
+.hold__chip.is-asc i {
+  width: 9px;
+  height: 9px;
+  background: #ffd979;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+}
 .hold__chip.is-busy {
   box-shadow: inset 0 0 0 1px rgb(246 168 0 / 70%);
   color: #ffd98a;
@@ -5325,7 +5339,7 @@ h2.drost__bname {
 }
 .teamdock__card .gcard__name,
 .teamdock__card .rocard__mk,
-.teamdock__card .rocard__asc {
+.teamdock__card .gcard__asc {
   display: none;
 }
 .teamdock--sheet .teamdock__card {

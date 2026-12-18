@@ -1082,6 +1082,7 @@ button.prew__row:hover:not(:disabled) {
  * top right on a desktop.
  */
 .minetoast {
+  cursor: pointer;
   position: fixed;
   top: calc(var(--topbar-h, 0px) + 10px + env(safe-area-inset-top));
   right: 12px;

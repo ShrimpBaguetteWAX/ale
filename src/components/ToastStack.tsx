@@ -7,7 +7,7 @@ const SHOW_MS = 4000
  * The toasts, drawn once for the whole game at the top of the screen —
  * under the top bar on a phone, top right on a desktop. Each goes by itself
  * after a few seconds, waits while a finger or the pointer is on it, and
- * goes at once on × or a flick upwards.
+ * goes at once on a tap, × or a flick upwards.
  */
 export function Toasts() {
   const toasts = useToasts((s) => s.toasts)
@@ -41,6 +41,8 @@ function NoticeToast({ toast, onClose }: { toast: Toast; onClose: () => void }) 
   return (
     <div
       className="toast"
+      /* A tap or click anywhere on it closes it, as × does. */
+      onClick={onClose}
       onPointerEnter={() => setHeld(true)}
       onPointerLeave={() => setHeld(false)}
       onPointerDown={(e) => {

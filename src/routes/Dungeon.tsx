@@ -1190,6 +1190,7 @@ export default function Dungeon() {
                     classname={f.classname}
                     racename={f.racename}
                     level={f.stats.level}
+                    ascension={f.ascension_level}
                     health={fielded.get(f.fighter_id)?.health ?? 0}
                     damage={fielded.get(f.fighter_id)?.damage ?? 0}
                     side="mine"

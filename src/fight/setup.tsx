@@ -75,7 +75,7 @@ import {
 import { useConfigStore } from '@/state/useConfig'
 import { formatDecimals, NUM_LOCALE } from '@/format'
 import { GameImg } from '@/components/GameImg'
-import { RosterCardFace, placeRibbon, type Ribbon } from '@/fighters/RosterCard'
+import { AscStars, RosterCardFace, placeRibbon, type Ribbon } from '@/fighters/RosterCard'
 import { DensitySeg, HolderRow, ViewSeg, figuresOf, type View } from '@/fighters/DeskRoster'
 import { portraitCut } from '@/fighters/portraitFrame'
 import { EmptyState } from '@/components/EmptyState'
@@ -772,6 +772,7 @@ export function CombatCard({
   preview,
   marker,
   selected,
+  ascension,
 }: {
   element: string
   classname: string
@@ -819,6 +820,8 @@ export function CombatCard({
   onRemove?: () => void
   /** Picked out on a phone, where a tap selects rather than opens. */
   selected?: boolean
+  /** How far it has been ascended, as stars at the card's foot. */
+  ascension?: number
   /**
    * Why this fighter is on the card but not in the fight.
    *
@@ -919,7 +922,7 @@ export function CombatCard({
     const medalFace = (
       <>
         <span
-          className={`scard gcard gcard--${side}`}
+          className={`scard gcard gcard--${side}${ascension ? ' is-asc' : ''}`}
           style={{ '--ec': ELEMENT_RIM[element] ?? '#dfe3ee' } as React.CSSProperties}
         >
           <span className="gcard__frame">
@@ -966,6 +969,7 @@ export function CombatCard({
             {!!marker && <img className="gcard__mk" src={markerIcon(marker)} alt={`Marked ${marker}`} title={`Marked ${marker}`} />}
           </span>
           <span className="gcard__name">{classname || racename || 'Fighter'}</span>
+          <AscStars level={ascension ?? 0} />
         </span>
         {owner && <span className="medal__owner">{owner}</span>}
         <span className="medal__figs mono">

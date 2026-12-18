@@ -6655,7 +6655,8 @@ button.combatcard--empty:hover {
   display: block;
 }
 .scard .gcard__name {
-  bottom: calc(var(--u) * 0.7);
+  /* Room under it for an ascended fighter's stars, on every card so the names stay level. */
+  bottom: calc(var(--u) * 1.45);
 }
 .gcard__mk {
   position: absolute;

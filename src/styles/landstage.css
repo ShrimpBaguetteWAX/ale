@@ -758,6 +758,40 @@
   transition: transform calc(400ms * var(--beat)) ease;
 }
 
+/*
+   Ascension: one gold star each at the foot, where the experience strip is
+   (always full by then), clear of the frame below and the name above. Flat
+   gold, the strip's own, no glow.
+*/
+.gcard.is-asc .gcard__chg {
+  display: none;
+}
+.gcard__asc {
+  position: absolute;
+  z-index: 5;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--u) * 0.8);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: max(1px, calc(var(--u) * 0.08));
+  pointer-events: none;
+}
+.gcard__asc i {
+  width: max(6px, calc(var(--u) * 0.64));
+  height: max(6px, calc(var(--u) * 0.64));
+  background: #ffd979;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+}
+.gcard__asc b {
+  font-family: var(--font-display);
+  font-size: max(7px, calc(var(--u) * 0.64));
+  font-weight: 900;
+  line-height: 1;
+  color: #ffd979;
+}
+
 .gcard__fx,
 .gcard__crack,
 .gcard__ret,

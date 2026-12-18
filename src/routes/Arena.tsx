@@ -36,6 +36,7 @@ import {
 import { rememberFight } from '@/dungeon/fightStore'
 import { TEAM_SIZE, type BattleFighter, type RosterFighter } from '@/dungeon/types'
 import { fetchArenaPower, fetchLiveArena } from '@/arena/queries'
+import { fetchFightersByIds } from '@/tournament/queries'
 import {
   ARENA_POWER_FULL,
   NFT_FIGHTER_ID,
@@ -296,6 +297,29 @@ export default function Arena() {
      enters at four times its stored health. Showing the stored numbers here
      would understate the whole enemy team by that factor.
   */
+  /*
+     The defenders' ascension. The arena keeps its defenders without it, but
+     each keeps its fighter id, and the fighter's own row has it: one keyed
+     read each, cached, once per line-up.
+  */
+  const defenderIds = (arena?.fighters ?? [])
+    .map((f) => Number(f.fighter_id))
+    .filter((id) => id && id !== NFT_FIGHTER_ID)
+    .join(',')
+  const [defenderAsc, setDefenderAsc] = useState<Map<number, number>>(() => new Map())
+  useEffect(() => {
+    if (!defenderIds) return
+    let live = true
+    fetchFightersByIds(defenderIds.split(',').map(Number))
+      .then((rows) => {
+        if (live) setDefenderAsc(new Map(rows.map((r) => [Number(r.fighter_id), Number(r.ascension_level ?? 0)])))
+      })
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [defenderIds])
+
   const enemies = useMemo(
     () =>
       applyArenaPower(
@@ -1166,6 +1190,7 @@ export default function Arena() {
                     }
                     selected={phone && focus === f.fighter_id}
                     marker={f.marker}
+                    ascension={f.ascension_level}
                     preview={() => ({
                       panel: rosterPanel(f, levelMod, ageDecay),
                       fighter: f,
@@ -1323,6 +1348,7 @@ export default function Arena() {
                   badge={f.fighter_id === NFT_FIGHTER_ID ? 'NFT' : undefined}
                   art={f.fighter_id === NFT_FIGHTER_ID ? NFT_FIGHTER_ART : undefined}
                   owner={f.gamertag || f.owner}
+                  ascension={defenderAsc.get(Number(f.fighter_id))}
                   abilities={picked.length ? enemySlots[i] : undefined}
                   onOpen={() => showEnemy(f)}
                   preview={() =>

@@ -43,6 +43,29 @@ export function placeRibbon(where: string): Ribbon {
  * The portrait is cut from the full art (portraitFrame), not the `_avatar`
  * crop the battle uses, which is stretched for some fighters.
  */
+/**
+ * How far a fighter has been ascended: one gold star per ascension at the
+ * card's foot, past five a star and the number (there is no cap).
+ *
+ * In the place of the experience strip, which says nothing on these cards:
+ * only a level 10 can ascend, so the strip is always full by then.
+ */
+export function AscStars({ level }: { level: number }) {
+  if (!(level > 0)) return null
+  return (
+    <span className="gcard__asc" title={`Ascended ${level}`} aria-label={`Ascended ${level}`}>
+      {level <= 5 ? (
+        Array.from({ length: level }, (_, i) => <i key={i} />)
+      ) : (
+        <>
+          <i />
+          <b>{level}</b>
+        </>
+      )}
+    </span>
+  )
+}
+
 export function RosterCardFace({
   f,
   ribbon,
@@ -74,6 +97,7 @@ export function RosterCardFace({
         due ? 'is-due' : '',
         up ? 'is-up' : '',
         max ? 'is-max' : '',
+        f.ascension_level > 0 ? 'is-asc' : '',
       ]
         .filter(Boolean)
         .join(' ')}
@@ -105,7 +129,6 @@ export function RosterCardFace({
         <span className="gcard__lv">
           <b>{f.stats.level}</b>
         </span>
-        {f.ascension_level > 0 && <span className="rocard__asc">✦{f.ascension_level}</span>}
         <img className="gcard__el" src={elementIcon(f.element)} alt={f.element} />
         {!!f.marker && (
           <span className="rocard__mk">
@@ -119,6 +142,7 @@ export function RosterCardFace({
       <span className="gcard__chg">
         <i />
       </span>
+      <AscStars level={f.ascension_level} />
       {up &&
         MOTES.map(([left, delay]) => (
           <span key={left} className="rocard__mote" style={{ left: `${left}%`, animationDelay: `${delay}s` }} />

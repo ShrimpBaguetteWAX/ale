@@ -1252,6 +1252,13 @@ export function HolderRow({
             <small>{f.racename}</small>
           </span>
           <span className="hold__facts">
+            {f.ascension_level > 0 && (
+              /* The card's own star and the number: the line has no room for the word. */
+              <span className="hold__chip is-asc" title={`Ascended ${f.ascension_level}`}>
+                <i aria-hidden="true" />
+                {f.ascension_level}
+              </span>
+            )}
             <span className="hold__chip">
               Age
               <b className={fig.age < 0 ? 'is-down' : undefined}>
