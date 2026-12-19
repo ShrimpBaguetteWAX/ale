@@ -15,6 +15,7 @@ import { unrevealedTavernHere } from '@/tavern/rules'
 import type { Land, LandsConfig } from '@/chain/types'
 import { MapCanvas, type ZoomApi } from '@/map/MapCanvas'
 import { QuestClaims, useClaimableQuests } from '@/map/MapQuests'
+import { MiningOverview, readyPools } from '@/map/MiningOverview'
 import { ArenaOverview } from '@/map/ArenaOverview'
 import { shortSpan } from '@/map/tileSteps'
 import { hotKey, hottestLands } from '@/map/hot'
@@ -250,6 +251,15 @@ const ICON_CLOSE = (
     <path d="M6 6l12 12M18 6 6 18" />
   </svg>
 )
+/* A pickaxe, for the reward pools. */
+const ICON_MINE = (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M14.5 12.5 6.6 20.4a1.4 1.4 0 0 1-2-2l7.9-7.9" />
+    <path d="M15.7 4.3A12.5 12.5 0 0 0 5.5 3a1 1 0 0 0 .1 1.7 22 22 0 0 1 6.3 3.4" />
+    <path d="M17.7 3.7a1 1 0 0 0-1.4 0l-4.6 4.6a1 1 0 0 0 0 1.4l2.6 2.6a1 1 0 0 0 1.4 0l4.6-4.6a1 1 0 0 0 0-1.4z" />
+    <path d="M19.7 8.3A12.5 12.5 0 0 1 21 18.5a1 1 0 0 1-1.7-.1 22 22 0 0 0-3.4-6.3" />
+  </svg>
+)
 const ICON_QUESTS = (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M7 4h11a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7" />
@@ -279,7 +289,7 @@ const CHEV = (dir: 'left' | 'right') => (
 )
 
 /** What is open on the rail or the pill: one at a time. */
-type Panel = 'planets' | 'legend' | 'quests' | 'arenas'
+type Panel = 'planets' | 'legend' | 'quests' | 'arenas' | 'mining'
 
 export default function MapView() {
   const player = useGame((s) => s.player)!
@@ -335,6 +345,8 @@ export default function MapView() {
   /* A tile the arena list asked the map to centre on. */
   const [focus, setFocus] = useState<{ x: number; y: number; token: number } | null>(null)
   const [panel, setPanel] = useState<Panel | null>(null)
+  /* Pools ready to mine, from the player row: no request. */
+  const minesReady = readyPools(player)
   /*
      On a phone the rail is folded behind one corner button; this is whether
      it is open. A wide screen never folds it, and ignores this.
@@ -1427,6 +1439,28 @@ export default function MapView() {
                 </div>
               )}
             </div>
+            {/*
+              The reward pools: grey while nothing can be mined, gold with the
+              number of pools ready once one can. Mines right from the map.
+            */}
+            <div className="maprail__slot">
+              <button
+                type="button"
+                className={`maprail__btn maprail__btn--mine${minesReady ? ' is-ready' : ''}`}
+                aria-expanded={panel === 'mining'}
+                onClick={() => togglePanel('mining')}
+                data-tip={minesReady ? `Mining · ${minesReady} ready` : 'Mining'}
+                aria-label={minesReady ? `Mining, ${minesReady} pools ready` : 'Mining'}
+              >
+                {ICON_MINE}
+                {minesReady > 0 && <span className="maprail__badge">{minesReady}</span>}
+              </button>
+              {panel === 'mining' && (
+                <div className="mapoverlay railpop railpop--mine">
+                  <MiningOverview player={player} />
+                </div>
+              )}
+            </div>
             {claimable.length > 0 && (
               <div className="maprail__slot">
                 <button
@@ -1480,18 +1514,6 @@ export default function MapView() {
                     </div>
                   )}
                 </div>
-                <button
-                  type="button"
-                  className="maprail__btn maprail__btn--find"
-                  onClick={() => {
-                    setPlanet(player.planet)
-                    setRecenter((n) => n + 1)
-                  }}
-                  data-tip="Find me"
-                  aria-label="Find me"
-                >
-                  {ICON_FIND}
-                </button>
                 <span className="maprail__gap" aria-hidden="true" />
                 <button
                   type="button"

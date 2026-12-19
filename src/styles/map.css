@@ -1351,7 +1351,6 @@
     width: 17px;
     height: 17px;
   }
-  .maprail__btn--find,
   .maprail__btn--zoom,
   .maprail__gap {
     display: none;
@@ -1383,6 +1382,227 @@
 .railpop--quests {
   width: min(400px, calc(100vw - 90px));
   padding: var(--sp-2);
+}
+
+/* ---------- Mining ---------- */
+
+/* The pickaxe: grey like the other line icons, gold once a pool is ready. */
+.maprail__btn--mine.is-ready,
+.maprail__btn--mine.is-ready:hover,
+.maprail__btn--mine.is-ready[aria-expanded='true'] {
+  color: var(--gold);
+}
+.railpop--mine {
+  width: min(400px, calc(100vw - 90px));
+  padding: 0;
+}
+.pls__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 14px 12px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.pls__ready {
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: var(--fw-bold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.pls__link {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-dim);
+  text-decoration: none;
+}
+.pls__link:hover {
+  color: var(--white);
+}
+.pls__list {
+  list-style: none;
+  margin: 0;
+  padding: 6px 8px;
+}
+.pls__wait,
+.pls__quiet,
+.pls__error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-faint);
+  text-align: center;
+}
+.pls__wait {
+  padding: 18px 14px;
+}
+.pls__error {
+  margin-bottom: 8px;
+  color: #ff8a9a;
+}
+.pl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px 108px;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 8px;
+  border-radius: var(--radius-sm);
+}
+.pl + .pl {
+  margin-top: 2px;
+}
+.pl--ready {
+  background: rgb(255 196 60 / 7%);
+  box-shadow: inset 2px 0 0 var(--gold);
+}
+.pl__name {
+  display: grid;
+  min-width: 0;
+}
+.pl__name b {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: var(--fw-bold);
+  color: var(--white);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pl__name small {
+  font-size: 11px;
+  color: var(--text-faint);
+}
+.pl__stat {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+}
+.pl__stat b {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: var(--fw-bold);
+  line-height: 1;
+  color: var(--white);
+  font-variant-numeric: tabular-nums;
+}
+.pl__stat b small {
+  font-size: 10px;
+  font-weight: var(--fw-medium);
+  color: var(--text-faint);
+}
+.pl__stat em {
+  font-style: normal;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+.pl__bar {
+  display: block;
+  width: 40px;
+  height: 3px;
+  border-radius: 1px;
+  background: rgb(255 255 255 / 10%);
+  overflow: hidden;
+}
+.pl__bar i {
+  display: block;
+  height: 100%;
+  background: var(--cyan);
+}
+.pl__pips {
+  display: flex;
+  gap: 2px;
+  height: 3px;
+}
+.pl__pips i {
+  width: 4px;
+  height: 3px;
+  border-radius: 1px;
+  background: var(--gold);
+}
+.pl__stat.is-ready b,
+.pl__stat.is-ready em {
+  color: var(--gold);
+}
+.pl__pay {
+  justify-self: end;
+  display: grid;
+  grid-template-columns: 14px auto;
+  column-gap: 5px;
+  align-items: center;
+  text-align: right;
+}
+.pl__pay img {
+  width: 14px;
+  height: 14px;
+}
+.pl__pay b {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: var(--fw-bold);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.pl__pay small {
+  grid-column: 1 / -1;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+.pl__pay.is-ready b {
+  color: var(--white);
+}
+.pls__foot {
+  padding: 10px 14px 14px;
+  border-top: 1px solid var(--line-soft);
+}
+.pl-mine {
+  width: 100%;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 8px 0 14px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--grad-gold);
+  color: #2a1c00;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: var(--fw-bold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.pl-mine:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+.pl-mine:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.pl-mine__sum {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 22%);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+.pl-mine__sum > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.pl-mine__sum img {
+  width: 13px;
+  height: 13px;
 }
 
 /* ---------- Every arena ---------- */
@@ -1792,7 +2012,8 @@
 
 /* A phone: the list comes up from the bottom instead of off the rail. */
 @media (max-width: 719px) {
-  .railpop--arenas {
+  .railpop--arenas,
+  .railpop--mine {
     position: fixed;
     left: 0;
     right: 0;
@@ -1804,10 +2025,12 @@
     border-radius: 18px 18px 0 0;
     border-bottom: 0;
   }
-  .railpop--arenas::after {
+  .railpop--arenas::after,
+  .railpop--mine::after {
     display: none;
   }
-  .railpop--arenas::before {
+  .railpop--arenas::before,
+  .railpop--mine::before {
     content: '';
     display: block;
     width: 40px;
