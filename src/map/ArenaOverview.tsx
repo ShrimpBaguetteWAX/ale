@@ -38,7 +38,6 @@ import { asset } from '@/assets'
  * the map.
  */
 
-type Sort = 'chance' | 'near' | 'planet'
 
 const MINE_OPEN = 'al.map.arenas.mineOpen'
 const planetName = (p: string) => p.charAt(0).toUpperCase() + p.slice(1)
@@ -81,7 +80,6 @@ export function ArenaOverview({
   const config = useGame((s) => s.config)
   const { levelMod, ageDecay, caps } = useConfig()
   const tauntDeduction = useLazyConfig('fightCost')
-  const [sort, setSort] = useState<Sort>('chance')
   /* Your own can run to dozens; folded, the ones to take come first. Remembered. */
   const [mineOpen, setMineOpen] = useState(() => localStorage.getItem(MINE_OPEN) !== '0')
   const toggleMine = () =>
@@ -203,17 +201,16 @@ export function ArenaOverview({
   const mine = rows.filter((r) => r.mine).sort((a, b) => (a.since ?? 0) - (b.since ?? 0))
   const rest = rows
     /* Closed by the contract's own check (`arena_cleared`): not listed. */
-    .filter((r) => !r.mine && chances[r.key] !== 'closed' && (sort !== 'planet' || r.planet === player.planet))
+    .filter((r) => !r.mine && chances[r.key] !== 'closed')
+    /* Best chance first (an empty arena is a sure win); the cheaper trip breaks a tie. */
     .sort((a, b) => {
-      if (sort === 'chance') {
-        const val = (k: string) => {
-          const c = chances[k]
-          return c === null ? 1.01 : typeof c === 'number' ? c : -1
-        }
-        const ca = val(a.key)
-        const cb = val(b.key)
-        if (ca !== cb) return cb - ca
+      const val = (k: string) => {
+        const c = chances[k]
+        return c === null ? 1.01 : typeof c === 'number' ? c : -1
       }
+      const ca = val(a.key)
+      const cb = val(b.key)
+      if (ca !== cb) return cb - ca
       return (a.cost ?? 1e9) - (b.cost ?? 1e9)
     })
   const listed = rows.filter((r) => chances[r.key] !== 'closed')
@@ -325,19 +322,6 @@ export function ArenaOverview({
             {energy.toLocaleString()}
           </span>
         </div>
-        <div className="arenas__sort" role="group" aria-label="Order">
-          {(
-            [
-              ['chance', 'Best chance'],
-              ['near', 'Nearest'],
-              ['planet', 'This planet'],
-            ] as const
-          ).map(([k, label]) => (
-            <button key={k} type="button" aria-pressed={sort === k} onClick={() => setSort(k)}>
-              {label}
-            </button>
-          ))}
-        </div>
       </div>
       <div className="arenas__list">
         {mine.length > 0 && (
@@ -352,12 +336,8 @@ export function ArenaOverview({
           </>
         )}
         <div className="arenas__group">To take · {rest.length}</div>
-        {rest.length ? <ul>{rest.map(row)}</ul> : <p className="arenas__empty">No arena on {planetName(player.planet)}.</p>}
+        {rest.length ? <ul>{rest.map(row)}</ul> : <p className="arenas__empty">No arena to take right now.</p>}
       </div>
-      <p className="arenas__foot">
-        Chance = Auto-pick's five against the defenders, as on the Arena screen, before you add a crew card and
-        before the weather is rolled. Travel cost is energy from where you stand, portals included.
-      </p>
     </div>
   )
 }
