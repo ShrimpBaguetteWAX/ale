@@ -1438,21 +1438,17 @@
   text-transform: uppercase;
   color: var(--text-heading);
 }
+/* How many arenas, at the title's size. */
 .arenas__count {
-  color: var(--text-faint);
-  font-size: 13px;
-}
-.arenas__energy {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
   font-family: var(--font-display);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: var(--fw-bold);
+  letter-spacing: 0.06em;
+  color: var(--text-dim);
   font-variant-numeric: tabular-nums;
 }
 .arenas__refresh {
+  margin-left: auto;
   display: grid;
   place-items: center;
   width: 28px;
@@ -1482,10 +1478,6 @@
   to {
     transform: rotate(360deg);
   }
-}
-.arenas__energy img {
-  width: 15px;
-  height: 15px;
 }
 .arenas__list {
   overflow-y: auto;
@@ -1632,6 +1624,77 @@
   background: rgb(14 212 168 / 7%);
   box-shadow: inset 2px 0 0 var(--teal);
 }
+/*
+   Defending: the player's fighter's mini card (the combat log's) where the
+   arena art goes, how long held, and its place in the line-up. Nothing to
+   travel to, so no pointer.
+*/
+.ar--defend {
+  grid-template-columns: 44px minmax(0, 1fr) max-content 58px;
+  cursor: default;
+}
+.ar--defend .gcard--mini {
+  --u: 5.8px;
+  --beat: 1;
+
+  justify-self: center;
+}
+.ar--defend .gcard__hp,
+.ar--defend .gcard__down {
+  display: none;
+}
+.ar--defend .ar__held {
+  grid-column: auto;
+}
+.ar__place {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+}
+.ar__place b {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: var(--fw-bold);
+  line-height: 1;
+  color: var(--white);
+  font-variant-numeric: tabular-nums;
+}
+.ar__place b small {
+  font-size: 10px;
+  font-weight: var(--fw-medium);
+  color: var(--text-faint);
+}
+.ar__pips {
+  display: flex;
+  gap: 2px;
+}
+.ar__pips i {
+  width: 7px;
+  height: 3px;
+  border-radius: 1px;
+  background: rgb(255 255 255 / 10%);
+}
+.ar__pips i.is-on {
+  background: rgb(255 255 255 / 28%);
+}
+.ar__pips i.is-me {
+  background: var(--cyan);
+}
+.ar__place em {
+  font-style: normal;
+  white-space: nowrap;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+.ar__place.is-next b,
+.ar__place.is-next em {
+  color: #ff8a9a;
+}
+.ar__place.is-next .ar__pips i.is-me {
+  background: #ff6d85;
+}
 .ar__held {
   grid-column: 3 / 5;
   display: grid;
@@ -1743,6 +1806,15 @@
   .railpop--arenas .ar__art {
     width: 36px;
     height: 36px;
+  }
+  .railpop--arenas .ar--defend {
+    grid-template-columns: 40px minmax(0, 1fr) max-content 54px;
+  }
+  .railpop--arenas .ar--defend .gcard--mini {
+    --u: 5.4px;
+  }
+  .railpop--arenas .ar--defend .ar__held b {
+    font-size: 13px;
   }
   .railpop--arenas .ar__name b {
     font-size: 12px;

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode, type Ref } from 'react'
 import { Link } from 'react-router-dom'
 import type { Planet } from '@/chain/config'
 import type { Land } from '@/chain/types'
@@ -24,6 +24,12 @@ import { shortSpan } from '@/map/tileSteps'
 import type { LiveArena } from '@/map/planetStatus'
 import { boostShown, liveBoostPercent } from '@/map/terrain'
 import { asset } from '@/assets'
+import { HoverPopover, useHoverCard } from '@/components/HoverPopover'
+import { FighterHoverCard } from '@/components/FighterPanel'
+import { usePhone } from '@/components/usePhone'
+import { MiniCard } from '@/fight/GildedCards'
+import { battlePanel } from '@/fight/setup'
+import type { SimFighter } from '@/dungeon/sim'
 
 /**
  * Every arena on every planet, from a tile on the map's rail.
@@ -70,6 +76,94 @@ type Chances = Record<string, number | null | 'closed' | 'error'>
 */
 const KEEP_MS = 2 * 60_000
 const kept = new Map<string, { at: number; chance: Chances[string] }>()
+
+/** A defender as `livearena` stores it: its stake, and when it was staked. */
+type Staked = BattleFighter & { stake_id?: string; staketime?: string }
+
+const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1)
+
+/*
+   The player's fighter in an arena and its place in the line-up, newest
+   first. Each win there drops the NFT fighter and, while all five places
+   are taken, the fighter staked longest ago (arena.ale `fighterchg`), then
+   puts the winner's in: so 5 of 5 is the one out on the next win. Fewer
+   than five, and nobody leaves.
+*/
+function placeOf(r: Row, wallet: string) {
+  const stamp = (f: Staked) => Date.parse((f.staketime ?? '') + 'Z') || 0
+  const real = withNumericIds((r.live?.fighters ?? []) as Staked[])
+    .filter((f) => f.stake_id !== 'nft')
+    .sort((a, b) => stamp(b) - stamp(a))
+  const i = real.findIndex((f) => f.owner === wallet)
+  return i < 0 ? null : { fighter: real[i], pos: i + 1, of: real.length }
+}
+
+/*
+   An arena the player defends: their fighter's card, the arena, how long it
+   has been held and the fighter's place in the line-up. On a mouse, resting
+   on the row brings up the fighter's full card. It does not move the map.
+*/
+function DefendRow({ r, wallet, art, name }: { r: Row; wallet: string; art: ReactNode; name: ReactNode }) {
+  const phone = usePhone()
+  const { classes } = useConfig()
+  const at = useMemo(() => placeOf(r, wallet), [r, wallet])
+  const make = useCallback(
+    () => (at ? { panel: battlePanel(at.fighter), template: classes.get(at.fighter.classname) } : null),
+    [at, classes],
+  )
+  const { ref, shown, close, handlers } = useHoverCard(at ? make : undefined, !phone)
+  const f = at?.fighter
+  const next = !!at && at.of === 5 && at.pos === 5
+  const placeTip = !at
+    ? ''
+    : next
+      ? 'Yours has stood here longest: the next win here sends it home'
+      : at.of < 5
+        ? `Place ${at.pos} of ${at.of}: the line-up is not full, so nobody leaves on the next win`
+        : `Place ${at.pos} of 5: ${5 - at.pos} more win${5 - at.pos === 1 ? '' : 's'} here before it leaves`
+  return (
+    <li className="ar ar--mine ar--defend" ref={ref as unknown as Ref<HTMLLIElement>} {...handlers} onClick={close}>
+      {f ? (
+        <MiniCard fighter={{ ...f, team: 1 } as unknown as SimFighter} health={f.max_health} down={false} />
+      ) : (
+        art
+      )}
+      <span className="ar__name">
+        {name}
+        {f && (
+          <small>
+            {cap(f.racename)} {cap(f.classname)}
+          </small>
+        )}
+      </span>
+      <span className="ar__held">
+        <b>{r.since ? shortSpan(Date.now() - r.since) : '–'}</b>
+        <small>Held</small>
+      </span>
+      {at ? (
+        <span className={`ar__place${next ? ' is-next' : ''}`} title={placeTip}>
+          <b>
+            {at.pos}
+            <small>/{at.of}</small>
+          </b>
+          <span className="ar__pips" aria-hidden="true">
+            {Array.from({ length: 5 }, (_, i) => (
+              <i key={i} className={i + 1 === at.pos ? 'is-me' : i < at.of ? 'is-on' : undefined} />
+            ))}
+          </span>
+          <em>{next ? 'Out next' : 'Place'}</em>
+        </span>
+      ) : (
+        <span />
+      )}
+      {shown?.value && (
+        <HoverPopover anchor={shown.rect}>
+          <FighterHoverCard fighter={shown.value.panel} template={shown.value.template} />
+        </HoverPopover>
+      )}
+    </li>
+  )
+}
 
 export function ArenaOverview({
   landsByPlanet,
@@ -379,7 +473,6 @@ export function ArenaOverview({
   /* How far the chances have got, for the bar over the list. */
   const toTake = rows.filter((r) => !r.mine)
   const worked = toTake.filter((r) => r.key in chances).length
-  const planets = new Set(listed.map((r) => r.planet)).size
   const loading = Object.keys(landsByPlanet).length < 6
 
   const name = (r: Row) => (
@@ -388,27 +481,10 @@ export function ArenaOverview({
     </b>
   )
   const art = <img className="ar__art" src={asset('/assets/buildings/arena.webp')} alt="" />
-  const defenders = (r: Row) => {
-    const n = r.live?.fighters?.length ?? 0
-    return n ? `${n} defender${n === 1 ? '' : 's'}` : 'No defenders'
-  }
 
   const row = (r: Row) => {
     const show = () => onShow(r.planet, r.land.x, r.land.y)
-    if (r.mine)
-      return (
-        <li key={r.key} className="ar ar--mine" onClick={show}>
-          {art}
-          <span className="ar__name">
-            {name(r)}
-            <small>Held by you · {defenders(r)}</small>
-          </span>
-          <span className="ar__held">
-            <b>{r.since ? shortSpan(Date.now() - r.since) : '–'}</b>
-            <small>Held</small>
-          </span>
-        </li>
-      )
+    if (r.mine) return <DefendRow key={r.key} r={r} wallet={player.wallet} art={art} name={name(r)} />
     /* 'closed' rows are filtered out before they get here. */
     const c = chances[r.key] as number | null | 'error' | undefined
     const odds =
@@ -466,10 +542,13 @@ export function ArenaOverview({
         {art}
         <span className="ar__name">
           {name(r)}
-          <small>
-            {r.here && <i>You are here · </i>}
-            {defenders(r)}
-          </small>
+          {r.here ? (
+            <small>
+              <i>You are here</i>
+            </small>
+          ) : !r.live?.fighters?.length ? (
+            <small>Empty</small>
+          ) : null}
         </span>
         {odds}
         {action}
@@ -482,13 +561,8 @@ export function ArenaOverview({
       <div className="arenas__top">
         <div className="arenas__head">
           <span className="arenas__title">Arenas</span>
-          <span className="arenas__count">
-            {listed.length} on {planets} planet{planets === 1 ? '' : 's'}
-            {loading ? ' so far' : ''}
-          </span>
-          <span className="arenas__energy" title="Your energy">
-            <img src={asset('/assets/icons/energy.svg')} alt="" />
-            {energy.toLocaleString()}
+          <span className="arenas__count" title={loading ? 'Still reading the planets' : undefined}>
+            {listed.length}
           </span>
           <button
             type="button"
@@ -521,7 +595,7 @@ export function ArenaOverview({
             aria-selected={tab === 'mine'}
             onClick={() => setTab('mine')}
           >
-            Yours <span className="tabs__count">{mine.length}</span>
+            Defending <span className="tabs__count">{mine.length}</span>
           </button>
         </div>
       </div>
