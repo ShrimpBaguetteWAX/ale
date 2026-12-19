@@ -5,13 +5,15 @@ import type { Land } from '@/chain/types'
 import { travelCost } from '@/chain/landId'
 import { useGame } from '@/state/useGame'
 import { useConfig, useLazyConfig } from '@/state/useConfig'
-import { fetchRoster } from '@/dungeon/queries'
+import { fetchCrewCards, fetchRoster } from '@/dungeon/queries'
+import { combineNftFlat } from '@/dungeon/nftFighter'
 import { withNumericIds } from '@/dungeon/rules'
 import type { BattleFighter, RosterFighter } from '@/dungeon/types'
 import { TEAM_SIZE } from '@/dungeon/types'
 import { ARENA_POWER_FULL, applyArenaPower, arenaMaintained } from '@/arena/rules'
 import { fetchArenaPower, type CapturedArena } from '@/arena/queries'
-import { autoPickFighters } from '@/fight/autopick'
+import { autoPickCards, autoPickCardsByOdds, autoPickFighters } from '@/fight/autopick'
+import { applyWeather, fetchWeather } from '@/fight/weather'
 import { eligibleFighters, readAutoPickPrefs } from '@/fight/autopickModes'
 import { matchupsFor } from '@/fight/matchup'
 import { teamOdds } from '@/fight/odds'
@@ -78,7 +80,7 @@ export function ArenaOverview({
 }) {
   const player = useGame((s) => s.player)!
   const config = useGame((s) => s.config)
-  const { levelMod, ageDecay, caps } = useConfig()
+  const { levelMod, ageDecay, caps, nftValues } = useConfig()
   const tauntDeduction = useLazyConfig('fightCost')
   /* Your own can run to dozens; folded, the ones to take come first. Remembered. */
   const [mineOpen, setMineOpen] = useState(() => localStorage.getItem(MINE_OPEN) !== '0')
@@ -88,6 +90,8 @@ export function ArenaOverview({
       return !v
     })
   const [roster, setRoster] = useState<RosterFighter[] | null>(null)
+  /* The crew and weapon cards in the wallet: the sixth fighter, as the Arena screen's auto-pick fields it. */
+  const [cards, setCards] = useState<Awaited<ReturnType<typeof fetchCrewCards>> | null>(null)
   const [chances, setChances] = useState<Chances>({})
 
   useEffect(() => {
@@ -95,6 +99,9 @@ export function ArenaOverview({
     void fetchRoster(player.wallet)
       .then((r) => !cancelled && setRoster(r))
       .catch(() => !cancelled && setRoster([]))
+    void fetchCrewCards(player.wallet)
+      .then((c) => !cancelled && setCards(c))
+      .catch(() => !cancelled && setCards({ crew: [], weapons: [] }))
     return () => {
       cancelled = true
     }
@@ -146,11 +153,13 @@ export function ArenaOverview({
 
   /* The chances, one arena at a time, yielding between them. */
   useEffect(() => {
-    if (!roster || tauntDeduction === undefined) return
+    if (!roster || !cards || tauntDeduction === undefined) return
     let cancelled = false
     const todo = rows.filter((r) => !r.mine && !(r.key in chances))
     if (!todo.length) return
     const pool = eligibleFighters(roster, readAutoPickPrefs())
+    const crewCards = cards.crew.filter((c) => nftValues.has(c.template_id))
+    const weaponCards = cards.weapons.filter((c) => nftValues.has(c.template_id))
     void (async () => {
       for (const r of todo) {
         if (cancelled) return
@@ -163,28 +172,53 @@ export function ArenaOverview({
            boost on the land can still read above zero, so the land alone
            cannot tell.
         */
-        const check = await fetchArenaPower(r.planet, r.land.land_id).catch(() => undefined)
+        const [check, weather] = await Promise.all([
+          fetchArenaPower(r.planet, r.land.land_id).catch(() => undefined),
+          fetchWeather(r.planet, r.land.land_id).catch(() => null),
+        ])
         if (cancelled) return
         const power = check ? Number(check.arena_power) : ARENA_POWER_FULL
         if (check && Number(check.arena_cleared)) {
           chance = 'closed'
         } else if (stored.length) {
-          /* As the Arena screen fields them, minus the weather (not rolled yet). */
+          /*
+             What the Arena screen's Auto-pick would field here (2026-12-19: the
+             list said 2% where the screen's auto-pick gave 28%, because the
+             list left out the cards and the weather). The defenders as the
+             screen fields them, weather included; its five; the pair of
+             cards chosen by fighting with them; the same simulated fight.
+          */
           const fielded = applyArenaPower(
-            stored.map((f) => fieldedStats(f, f.level, f.creation_date, levelMod, ageDecay)),
+            stored.map((f) => fieldedStats(applyWeather(f, weather ?? null, caps), f.level, f.creation_date, levelMod, ageDecay)),
             power,
           )
           const ids = autoPickFighters(pool, matchupsFor(pool, fielded, levelMod, ageDecay), TEAM_SIZE)
           const byId = new Map(pool.map((f) => [f.fighter_id, f]))
-          const odds = teamOdds({
-            picked: ids.map((id) => byId.get(id)).filter(Boolean) as RosterFighter[],
-            nft: null,
+          const picked = ids.map((id) => byId.get(id)).filter(Boolean) as RosterFighter[]
+          const fight = (nft: ReturnType<typeof combineNftFlat>, runs?: number) =>
+            teamOdds({
+              picked,
+              nft,
+              enemies: stored,
+              scaling: { venue: 'arena', power, fullPower: ARENA_POWER_FULL },
+              tauntDeduction,
+              fielding: { weather: weather ?? null, caps, levelMod, ageDecay },
+              runs,
+            })?.winRate ?? 0
+          const pair = autoPickCardsByOdds({
             enemies: stored,
-            scaling: { venue: 'arena', power, fullPower: ARENA_POWER_FULL },
-            tauntDeduction,
-            fielding: { weather: null, caps, levelMod, ageDecay },
+            crewCards,
+            weaponCards,
+            values: nftValues,
+            current: autoPickCards({ enemies: fielded, crewCards, weaponCards, values: nftValues }),
+            rate: (crewValue, weaponValue, runs) => fight(combineNftFlat(crewValue, weaponValue), runs),
           })
-          chance = odds ? odds.winRate : 0
+          chance = fight(
+            combineNftFlat(
+              pair.crew ? nftValues.get(pair.crew.template_id) ?? null : null,
+              pair.weapon ? nftValues.get(pair.weapon.template_id) ?? null : null,
+            ),
+          )
         }
         setChances((prev) => ({ ...prev, [r.key]: chance }))
         await new Promise((res) => setTimeout(res, 0))
@@ -195,7 +229,7 @@ export function ArenaOverview({
     }
     // `chances` is read only to skip what is done; adding it would restart the walk after every arena.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, roster, tauntDeduction, levelMod, ageDecay, caps])
+  }, [rows, roster, cards, nftValues, tauntDeduction, levelMod, ageDecay, caps])
 
   const energy = player.activestats.action_points
   const mine = rows.filter((r) => r.mine).sort((a, b) => (a.since ?? 0) - (b.since ?? 0))
