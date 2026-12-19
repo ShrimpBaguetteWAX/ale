@@ -7,12 +7,13 @@ import { useGame } from '@/state/useGame'
 import { useConfig, useLazyConfig } from '@/state/useConfig'
 import { fetchCrewCards, fetchRoster } from '@/dungeon/queries'
 import { combineNftFlat } from '@/dungeon/nftFighter'
-import { withNumericIds } from '@/dungeon/rules'
+import { fighterAvailable, withNumericIds } from '@/dungeon/rules'
 import type { BattleFighter, RosterFighter } from '@/dungeon/types'
 import { TEAM_SIZE } from '@/dungeon/types'
 import { ARENA_POWER_FULL, applyArenaPower, arenaMaintained } from '@/arena/rules'
 import { fetchArenaPower, type CapturedArena } from '@/arena/queries'
-import { autoPickCards, autoPickCardsByOdds, autoPickFighters } from '@/fight/autopick'
+import { autoPickCards, autoPickCardsByOdds, autoPickFighters, keepUnlessBeaten } from '@/fight/autopick'
+import { recallTeam, restoreTeam } from '@/fight/lastTeam'
 import { applyWeather, fetchWeather } from '@/fight/weather'
 import { eligibleFighters, readAutoPickPrefs } from '@/fight/autopickModes'
 import { matchupsFor } from '@/fight/matchup'
@@ -183,6 +184,25 @@ export function ArenaOverview({
     const pool = eligibleFighters(roster, readAutoPickPrefs())
     const crewCards = cards.crew.filter((c) => nftValues.has(c.template_id))
     const weaponCards = cards.weapons.filter((c) => nftValues.has(c.template_id))
+    /*
+       The Arena screen opens on the team last fought with there, and its
+       Auto-pick keeps those fighters unless a swap wins more (2026-12-19: the
+       list said 6% from the bare pick where the screen, starting from that
+       team, said 28%). So the list starts from the same team.
+    */
+    const remembered = restoreTeam(recallTeam('arena', player.wallet), {
+      teamSize: TEAM_SIZE,
+      usable: new Map(roster.map((f) => [f.fighter_id, fighterAvailable(f)])),
+      crewCards,
+      weaponCards,
+    })
+    const allowed = new Set(pool.filter((f) => fighterAvailable(f).available).map((f) => f.fighter_id))
+    const byId = new Map(roster.map((f) => [f.fighter_id, f]))
+    const flat = (pair: { crew: { template_id: number } | null; weapon: { template_id: number } | null }) =>
+      combineNftFlat(
+        pair.crew ? nftValues.get(pair.crew.template_id) ?? null : null,
+        pair.weapon ? nftValues.get(pair.weapon.template_id) ?? null : null,
+      )
     void (async () => {
       for (const r of todo) {
         if (cancelled) return
@@ -215,12 +235,9 @@ export function ArenaOverview({
             stored.map((f) => fieldedStats(applyWeather(f, weather ?? null, caps), f.level, f.creation_date, levelMod, ageDecay)),
             power,
           )
-          const ids = autoPickFighters(pool, matchupsFor(pool, fielded, levelMod, ageDecay), TEAM_SIZE)
-          const byId = new Map(pool.map((f) => [f.fighter_id, f]))
-          const picked = ids.map((id) => byId.get(id)).filter(Boolean) as RosterFighter[]
-          const fight = (nft: ReturnType<typeof combineNftFlat>, runs?: number) =>
+          const fight = (team: number[], nft: ReturnType<typeof combineNftFlat>, runs?: number) =>
             teamOdds({
-              picked,
+              picked: team.map((id) => byId.get(id)).filter(Boolean) as RosterFighter[],
               nft,
               enemies: stored,
               scaling: { venue: 'arena', power, fullPower: ARENA_POWER_FULL },
@@ -228,20 +245,30 @@ export function ArenaOverview({
               fielding: { weather: weather ?? null, caps, levelMod, ageDecay },
               runs,
             })?.winRate ?? 0
+          /* The cards the screen opens with, or the quick pick with none remembered. */
+          const startPair =
+            remembered.crew || remembered.weapon
+              ? { crew: remembered.crew, weapon: remembered.weapon }
+              : autoPickCards({ enemies: fielded, crewCards, weaponCards, values: nftValues })
+          const ids = autoPickFighters(pool, matchupsFor(pool, fielded, levelMod, ageDecay), TEAM_SIZE)
+          const team = remembered.fighterIds.length
+            ? keepUnlessBeaten({
+                pick: ids,
+                before: remembered.fighterIds,
+                allowed,
+                teamSize: TEAM_SIZE,
+                rate: (t) => fight(t, flat(startPair)),
+              })
+            : ids
           const pair = autoPickCardsByOdds({
             enemies: stored,
             crewCards,
             weaponCards,
             values: nftValues,
-            current: autoPickCards({ enemies: fielded, crewCards, weaponCards, values: nftValues }),
-            rate: (crewValue, weaponValue, runs) => fight(combineNftFlat(crewValue, weaponValue), runs),
+            current: startPair,
+            rate: (crewValue, weaponValue, runs) => fight(team, combineNftFlat(crewValue, weaponValue), runs),
           })
-          chance = fight(
-            combineNftFlat(
-              pair.crew ? nftValues.get(pair.crew.template_id) ?? null : null,
-              pair.weapon ? nftValues.get(pair.weapon.template_id) ?? null : null,
-            ),
-          )
+          chance = fight(team, flat(pair))
         }
         setChances((prev) => ({ ...prev, [r.key]: chance }))
         await new Promise((res) => setTimeout(res, 0))
