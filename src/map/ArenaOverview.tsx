@@ -11,10 +11,10 @@ import { fighterAvailable, withNumericIds } from '@/dungeon/rules'
 import type { BattleFighter, RosterFighter } from '@/dungeon/types'
 import { TEAM_SIZE } from '@/dungeon/types'
 import { ARENA_POWER_FULL, applyArenaPower, arenaMaintained } from '@/arena/rules'
-import { fetchArenaPower, type CapturedArena } from '@/arena/queries'
+import { fetchArenaChecks, type CapturedArena } from '@/arena/queries'
 import { autoPickCards, autoPickCardsByOdds, autoPickFighters, keepUnlessBeaten } from '@/fight/autopick'
 import { recallTeam, restoreTeam } from '@/fight/lastTeam'
-import { applyWeather, fetchWeather } from '@/fight/weather'
+import { applyWeather, fetchPlanetWeatherIds, fetchWeatherRow, type Weather } from '@/fight/weather'
 import { eligibleFighters, readAutoPickPrefs } from '@/fight/autopickModes'
 import { matchupsFor } from '@/fight/matchup'
 import { teamOdds } from '@/fight/odds'
@@ -60,7 +60,16 @@ interface Row {
  * Win chances by arena key; null = nothing to fight (an empty arena that is
  * open), 'closed' = the contract has cleared it (`arena_cleared`).
  */
-type Chances = Record<string, number | null | 'closed'>
+type Chances = Record<string, number | null | 'closed' | 'error'>
+
+/*
+   Chances already worked out, kept a couple of minutes so closing and
+   reopening the panel does not fight every arena again. Keyed by the wallet,
+   the arena and the defenders standing in it, so a changed line-up is fought
+   anew; Refresh ignores them.
+*/
+const KEEP_MS = 2 * 60_000
+const kept = new Map<string, { at: number; chance: Chances[string] }>()
 
 export function ArenaOverview({
   landsByPlanet,
@@ -88,6 +97,8 @@ export function ArenaOverview({
   /* Two tabs: the arenas to take, open every time, and your own. */
   const [tab, setTab] = useState<'take' | 'mine'>('take')
   const [roster, setRoster] = useState<RosterFighter[] | null>(null)
+  /* The roster could not be read, twice: every chance shows as unread rather than 0%. */
+  const [rosterFailed, setRosterFailed] = useState(false)
   /* The crew and weapon cards in the wallet: the sixth fighter, as the Arena screen's auto-pick fields it. */
   const [cards, setCards] = useState<Awaited<ReturnType<typeof fetchCrewCards>> | null>(null)
   const [chances, setChances] = useState<Chances>({})
@@ -103,7 +114,10 @@ export function ArenaOverview({
         fetchCrewCards(player.wallet).catch(() => null),
         onRefresh(),
       ])
-      if (r) setRoster(r)
+      if (r) {
+        setRoster(r)
+        setRosterFailed(false)
+      }
       if (c) setCards(c)
       setChances({})
       setFresh((n) => n + 1)
@@ -115,8 +129,9 @@ export function ArenaOverview({
   useEffect(() => {
     let cancelled = false
     void fetchRoster(player.wallet)
+      .catch(() => new Promise((res) => setTimeout(res, 1000)).then(() => fetchRoster(player.wallet, true)))
       .then((r) => !cancelled && setRoster(r))
-      .catch(() => !cancelled && setRoster([]))
+      .catch(() => !cancelled && setRosterFailed(true))
     void fetchCrewCards(player.wallet)
       .then((c) => !cancelled && setCards(c))
       .catch(() => !cancelled && setCards({ crew: [], weapons: [] }))
@@ -171,9 +186,25 @@ export function ArenaOverview({
 
   /* The chances, one arena at a time, yielding between them. */
   useEffect(() => {
-    if (!roster || !cards || tauntDeduction === undefined) return
+    if ((!roster && !rosterFailed) || !cards || tauntDeduction === undefined) return
     let cancelled = false
-    const todo = rows.filter((r) => !r.mine && !(r.key in chances))
+    const open = rows.filter((r) => !r.mine && !(r.key in chances))
+    if (!open.length) return
+    if (!roster) {
+      setChances((prev) => ({ ...prev, ...Object.fromEntries(open.map((r) => [r.key, 'error' as const])) }))
+      return
+    }
+    const keepKey = (r: Row) =>
+      `${player.wallet}|${r.key}|${withNumericIds(r.live?.fighters ?? []).map((f) => f.fighter_id).join(',')}`
+    const hits: Chances = {}
+    if (fresh === 0) {
+      for (const r of open) {
+        const k = kept.get(keepKey(r))
+        if (k && Date.now() - k.at < KEEP_MS) hits[r.key] = k.chance
+      }
+    }
+    if (Object.keys(hits).length) setChances((prev) => ({ ...prev, ...hits }))
+    const todo = open.filter((r) => !(r.key in hits))
     if (!todo.length) return
     const pool = eligibleFighters(roster, readAutoPickPrefs())
     const crewCards = cards.crew.filter((c) => nftValues.has(c.template_id))
@@ -197,11 +228,63 @@ export function ArenaOverview({
         pair.crew ? nftValues.get(pair.crew.template_id) ?? null : null,
         pair.weapon ? nftValues.get(pair.weapon.template_id) ?? null : null,
       )
+    /*
+       A read that fails, or comes back empty as a busy node sometimes answers,
+       is tried again, fresh, after a pause; still nothing, and it is null.
+    */
+    const sure = async <T,>(read: (refresh: boolean) => Promise<T>, ok: (v: T) => boolean): Promise<T | null> => {
+      for (let i = 0; i < 3; i++) {
+        try {
+          const v = await read(fresh > 0 || i > 0)
+          if (ok(v)) return v
+        } catch {
+          /* tried again below */
+        }
+        if (i < 2) await new Promise((res) => setTimeout(res, 800 * (i + 1)))
+      }
+      return null
+    }
     void (async () => {
+      /*
+         Everything the list reads off the chain, in a handful of requests
+         however many arenas there are: every arena's power and state in one
+         read, which roll stands on each land in one read a planet, and each
+         distinct roll once, four at a time (most come from the cache). A read
+         per arena put two or three requests per row on the nodes.
+      */
+      const planets = [...new Set(todo.map((r) => r.planet))]
+      const [checks, ...tracked] = await Promise.all([
+        sure((f) => fetchArenaChecks(f), (m) => m.size > 0),
+        ...planets.map((p) => sure((f) => fetchPlanetWeatherIds(p, f), (m) => m.size > 0)),
+      ])
+      if (cancelled) return
+      const weatherIds = new Map(planets.map((p, i) => [p, tracked[i]]))
+      const rollKey = (r: Row) => {
+        const id = weatherIds.get(r.planet)?.get(r.land.land_id)
+        return id ? `${r.planet}:${id}` : null
+      }
+      const rolls = new Map<string, Weather | null | 'error'>()
+      const wanted = [...new Set(todo.map(rollKey).filter((k): k is string => !!k))]
+      for (let i = 0; i < wanted.length; i += 4) {
+        await Promise.all(
+          wanted.slice(i, i + 4).map(async (k) => {
+            const [p, id] = k.split(':')
+            const row = await sure(
+              () => fetchWeatherRow(p, id).then((w) => w ?? null),
+              () => true,
+            )
+            rolls.set(k, row === null ? 'error' : row)
+          }),
+        )
+        if (cancelled) return
+      }
+
       for (const r of todo) {
         if (cancelled) return
         const stored = withNumericIds(r.live?.fighters ?? [])
         let chance: Chances[string] = null
+        const key = rollKey(r)
+        const roll = key ? rolls.get(key) : null
         /*
            The contract's own word on whether it is open. An arena whose boost
            ran out is emptied and marked cleared by `chkarenascr`, and
@@ -209,13 +292,13 @@ export function ArenaOverview({
            boost on the land can still read above zero, so the land alone
            cannot tell.
         */
-        const [check, weather] = await Promise.all([
-          fetchArenaPower(r.planet, r.land.land_id, fresh > 0).catch(() => undefined),
-          fetchWeather(r.planet, r.land.land_id, fresh > 0).catch(() => null),
-        ])
-        if (cancelled) return
+        const check = checks?.get(`${r.planet}:${r.land.land_id}`)
+        const weather = roll === 'error' ? null : (roll ?? null)
         const power = check ? Number(check.arena_power) : ARENA_POWER_FULL
-        if (check && Number(check.arena_cleared)) {
+        if (!checks || !weatherIds.get(r.planet) || roll === 'error') {
+          /* Not read, so not guessed: a number from full power and no weather could be far off. */
+          chance = 'error'
+        } else if (check && Number(check.arena_cleared)) {
           chance = 'closed'
         } else if (stored.length) {
           /*
@@ -264,6 +347,7 @@ export function ArenaOverview({
           })
           chance = fight(team, flat(pair))
         }
+        if (chance !== 'error') kept.set(keepKey(r), { at: Date.now(), chance })
         setChances((prev) => ({ ...prev, [r.key]: chance }))
         await new Promise((res) => setTimeout(res, 0))
       }
@@ -273,7 +357,7 @@ export function ArenaOverview({
     }
     // `chances` is read only to skip what is done; adding it would restart the walk after every arena.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, roster, cards, nftValues, tauntDeduction, levelMod, ageDecay, caps, fresh])
+  }, [rows, roster, rosterFailed, cards, nftValues, tauntDeduction, levelMod, ageDecay, caps, fresh])
 
   const energy = player.activestats.action_points
   const mine = rows.filter((r) => r.mine).sort((a, b) => (a.since ?? 0) - (b.since ?? 0))
@@ -292,6 +376,9 @@ export function ArenaOverview({
       return (a.cost ?? 1e9) - (b.cost ?? 1e9)
     })
   const listed = rows.filter((r) => chances[r.key] !== 'closed')
+  /* How far the chances have got, for the bar over the list. */
+  const toTake = rows.filter((r) => !r.mine)
+  const worked = toTake.filter((r) => r.key in chances).length
   const planets = new Set(listed.map((r) => r.planet)).size
   const loading = Object.keys(landsByPlanet).length < 6
 
@@ -323,9 +410,13 @@ export function ArenaOverview({
         </li>
       )
     /* 'closed' rows are filtered out before they get here. */
-    const c = chances[r.key] as number | null | undefined
+    const c = chances[r.key] as number | null | 'error' | undefined
     const odds =
-      c === undefined ? (
+      c === 'error' ? (
+        <span className="ar__odds ar__odds--wait" title="This arena could not be read from the network. Refresh to try again.">
+          –
+        </span>
+      ) : c === undefined ? (
         <span className="ar__odds ar__odds--wait">…</span>
       ) : c === null ? (
         <span className="ar__odds ar__odds--good" title="Nobody defends it: the first challenger takes it without a fight">
@@ -435,8 +526,26 @@ export function ArenaOverview({
         </div>
       </div>
       <div className="arenas__list" role="tabpanel">
+        {tab === 'take' && worked < toTake.length && (
+          <div
+            className="arenas__progress"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={toTake.length}
+            aria-valuenow={worked}
+            aria-label="Working out the chances"
+          >
+            <span>
+              Working out your chances · {worked} of {toTake.length}
+            </span>
+            <i>
+              <em style={{ width: `${Math.round((worked / toTake.length) * 100)}%` }} />
+            </i>
+          </div>
+        )}
         {tab === 'take' ? (
-          rest.length ? (
+          /* The list waits for every chance: sorted as they arrive, rows would move under the pointer. */
+          worked < toTake.length ? null : rest.length ? (
             <ul>{rest.map(row)}</ul>
           ) : (
             <p className="arenas__empty">No arena to take right now.</p>

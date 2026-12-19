@@ -1,5 +1,5 @@
 import { CONTRACTS, type Planet } from '@/chain/config'
-import { getRow, getRows } from '@/chain/client'
+import { getAllRows, getRow, getRows } from '@/chain/client'
 import { TTL } from '@/chain/cache'
 import { nameToUint64 } from '@/dungeon/queries'
 import type { BattleFighter } from '@/dungeon/types'
@@ -60,6 +60,20 @@ export interface ArenaCheckRow {
   last_power_decay: string
   last_check: string
   arena_cleared: number | boolean
+}
+
+/**
+ * Every arena's `arenacheck` row in one read, keyed `planet:land`.
+ *
+ * About eighty rows (12 KB): far lighter on the nodes than a read per arena
+ * when a list needs them all.
+ */
+export async function fetchArenaChecks(refresh = false): Promise<Map<string, ArenaCheckRow>> {
+  const rows = await getAllRows<ArenaCheckRow>(
+    { code: CONTRACTS.arena, scope: CONTRACTS.arena, table: 'arenacheck' },
+    { ttl: TTL.short, refresh },
+  )
+  return new Map(rows.map((r) => [`${r.planet}:${r.land_id}`, r]))
 }
 
 export async function fetchArenaPower(

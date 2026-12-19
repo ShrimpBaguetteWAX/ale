@@ -1,4 +1,4 @@
-import { getRow, getRows } from '@/chain/client'
+import { getAllRows, getRow, getRows } from '@/chain/client'
 import { CONTRACTS } from '@/chain/config'
 import { TTL } from '@/chain/cache'
 import { addValue, capped, type StatCaps } from '@/dungeon/sim'
@@ -63,6 +63,21 @@ export async function fetchWeather(
   if (!tracking?.weather_id) return undefined
 
   return fetchWeatherRow(planet, tracking.weather_id)
+}
+
+/**
+ * Which roll stands on every land of a planet, in one read, keyed by land.
+ *
+ * A few hundred rows (about 30 KB) a planet: for a list that needs the
+ * weather of many lands at once, in place of a `landtracking` read each.
+ * A land missing from the map has no weather, as `fetchWeather` reads it.
+ */
+export async function fetchPlanetWeatherIds(planet: string, refresh = false): Promise<Map<string, string>> {
+  const rows = await getAllRows<LandTracking>(
+    { code: CONTRACTS.battle, scope: planet, table: 'landtracking' },
+    { ttl: TTL.short, refresh },
+  )
+  return new Map(rows.filter((r) => r.weather_id).map((r) => [r.land_id, r.weather_id]))
 }
 
 /**

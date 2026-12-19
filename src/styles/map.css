@@ -1506,6 +1506,29 @@
   flex: 1;
   justify-content: center;
 }
+/* While the chances are being worked out: a line of text and a thin bar. */
+.arenas__progress {
+  display: grid;
+  gap: 6px;
+  margin: 10px 6px 4px;
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+.arenas__progress i {
+  display: block;
+  height: 3px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 8%);
+  overflow: hidden;
+}
+.arenas__progress em {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--cyan);
+  transition: width var(--dur-fast) var(--ease);
+}
 .arenas__list > ul {
   margin-top: 6px;
 }
