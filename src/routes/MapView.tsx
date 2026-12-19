@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, useRef, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { PLANETS, PORTAL_EFFECTS, type Planet } from '@/chain/config'
 import { fetchAssetOwners } from '@/chain/atomic'
 import {
@@ -329,6 +329,9 @@ export default function MapView() {
   const [travelError, setTravelError] = useState<string | null>(null)
   /* A trip asked for from the arena list: set off once the map has the tile and its cost. */
   const [autoTravel, setAutoTravel] = useState<string | null>(null)
+  /* The arena list's trip ends in the arena: the tile (planet:x,y) to enter once the player is there. */
+  const enterArena = useRef<string | null>(null)
+  const navigate = useNavigate()
   /* A tile the arena list asked the map to centre on. */
   const [focus, setFocus] = useState<{ x: number; y: number; token: number } | null>(null)
   const [panel, setPanel] = useState<Panel | null>(null)
@@ -727,6 +730,7 @@ export default function MapView() {
   const handleSelect = useCallback((c: { x: number; y: number }, byTouch?: boolean) => {
     setSelected(c)
     setAutoTravel(null)
+    enterArena.current = null
     setTravelError(null)
     /* A tap on the map is also how a menu is put away. */
     setPanel(null)
@@ -742,8 +746,18 @@ export default function MapView() {
 
   useEffect(() => () => window.clearTimeout(settleTimer.current), [])
 
+  /*
+     One trip at a time, held in a ref: state is a render late, and the arena
+     list's trip could start twice from one press — the second transaction
+     then failed ("already there") and the trip read as broken.
+  */
+  const tripping = useRef(false)
   const doTravel = async () => {
-    if (!session || !selected) return
+    if (!session || !selected || tripping.current) return
+    tripping.current = true
+    /* Asked for from the arena list: on arrival, straight into the arena. */
+    const enter = enterArena.current === `${planet}:${selected.x},${selected.y}`
+    enterArena.current = null
     setTravelling(true)
     setTravelError(null)
 
@@ -850,6 +864,7 @@ export default function MapView() {
         setRecenter((n) => n + 1)
         await new Promise((r) => setTimeout(r, WARP_TOTAL_MS - WARP_COVERED_MS))
         setJump(null)
+        if (enter) navigate('/arena')
       } else {
         /*
            A jump the nodes have not caught up with by the end of the poll.
@@ -871,13 +886,29 @@ export default function MapView() {
           }
           if (!arrived) await refreshPlayer({ force: true })
         }
+        /*
+           A step across the planet for the arena list: the arena opens on
+           the player's position, so wait for a node to have the arrival
+           rather than opening it on the tile they left.
+        */
+        if (!gate && !arrived && enter) {
+          for (let i = 0; i < 12 && !arrived; i++) {
+            await new Promise((r) => setTimeout(r, 1500))
+            await refreshPlayer({ force: true })
+            const p = useGame.getState().player ?? null
+            if (p && p.x === selected.x && p.y === selected.y) arrived = p
+          }
+        }
         if (arrived && arrived.planet !== planet) setPlanet(arrived.planet)
         setRecenter((n) => n + 1)
+        if (enter && arrived) navigate('/arena')
+        else if (enter) setTravelError('The trip went through, but the network has not shown you there yet. Enter the arena from the map in a moment.')
       }
     } catch (err) {
       setJump(null)
       setTravelError(readableError(err))
     } finally {
+      tripping.current = false
       setTravelling(false)
     }
   }
@@ -888,6 +919,7 @@ export default function MapView() {
      the trip, through the same doTravel the gold tag uses.
   */
   const showArena = (p: Planet, x: number, y: number) => {
+    enterArena.current = null
     setPanel(null)
     setRailOpen(false)
     setArmed(true)
@@ -904,14 +936,34 @@ export default function MapView() {
   }
   const travelToArena = (p: Planet, x: number, y: number) => {
     showArena(p, x, y)
+    /* Already standing on it: nothing to sign, straight in. */
+    if (p === player.planet && x === player.x && y === player.y) return navigate('/arena')
     setAutoTravel(`${p}:${x},${y}`)
+    enterArena.current = `${p}:${x},${y}`
   }
+  /* A trip the map could not price in time (its lands or portals missing) says so instead of doing nothing. */
+  useEffect(() => {
+    if (!autoTravel) return
+    const t = window.setTimeout(() => {
+      setAutoTravel((cur) => (cur === autoTravel ? null : cur))
+      if (enterArena.current === autoTravel) {
+        enterArena.current = null
+        setTravelError('Could not work out the trip there. Pick the arena on the map and use Travel.')
+      }
+    }, 12_000)
+    return () => window.clearTimeout(t)
+  }, [autoTravel])
   useEffect(() => {
     if (!autoTravel || travelling || !selected) return
     if (autoTravel !== `${planet}:${selected.x},${selected.y}`) return
     if (!land || cost === null) return
     setAutoTravel(null)
-    if (canAfford) void doTravel()
+    if (!canAfford) {
+      enterArena.current = null
+      setTravelError(`Not enough energy: the trip costs ${cost}.`)
+      return
+    }
+    void doTravel()
     // doTravel is rebuilt every render; the trip waits on these.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoTravel, travelling, selected, planet, land, cost, canAfford])
