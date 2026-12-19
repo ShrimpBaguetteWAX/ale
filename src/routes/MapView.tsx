@@ -16,6 +16,7 @@ import type { Land, LandsConfig } from '@/chain/types'
 import { MapCanvas, type ZoomApi } from '@/map/MapCanvas'
 import { QuestClaims, useClaimableQuests } from '@/map/MapQuests'
 import { MiningOverview, readyPools } from '@/map/MiningOverview'
+import { LevelUpOverview, useLevelUp } from '@/map/LevelUpOverview'
 import { ArenaOverview } from '@/map/ArenaOverview'
 import { shortSpan } from '@/map/tileSteps'
 import { hotKey, hottestLands } from '@/map/hot'
@@ -226,6 +227,13 @@ const ICON_EYE = (open: boolean) => (
     {!open && <path d="M4 20 20 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />}
   </svg>
 )
+/* Two chevrons up, for fighters ready to level. */
+const ICON_LEVELUP = (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="m6 13 6-6 6 6" />
+    <path d="m6 19 6-6 6 6" />
+  </svg>
+)
 /* The View tile: the map's layers. */
 const ICON_VIEW = (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -288,7 +296,7 @@ const CHEV = (dir: 'left' | 'right') => (
 )
 
 /** What is open on the rail or the pill: one at a time. */
-type Panel = 'planets' | 'view' | 'quests' | 'arenas' | 'mining'
+type Panel = 'planets' | 'view' | 'quests' | 'arenas' | 'mining' | 'levelup'
 
 export default function MapView() {
   const player = useGame((s) => s.player)!
@@ -346,6 +354,9 @@ export default function MapView() {
   const [panel, setPanel] = useState<Panel | null>(null)
   /* Pools ready to mine, from the player row: no request. */
   const minesReady = readyPools(player)
+  /* Fighters ready to level, less those the trainer's markers leave out. */
+  const levelUp = useLevelUp(player.wallet ?? null)
+  const levelsReady = levelUp.shown.length
   /*
      On a phone the rail is folded behind one corner button; this is whether
      it is open. A wide screen never folds it, and ignores this.
@@ -1446,6 +1457,31 @@ export default function MapView() {
               {panel === 'mining' && (
                 <div className="mapoverlay railpop railpop--mine">
                   <MiningOverview player={player} />
+                </div>
+              )}
+            </div>
+            {/*
+              Fighters with the XP for a level: grey while nobody has, gold
+              with how many once some have. Levels them from the map.
+            */}
+            <div className="maprail__slot">
+              <button
+                type="button"
+                className={`maprail__btn maprail__btn--levelup${levelsReady ? ' is-ready' : ''}`}
+                aria-expanded={panel === 'levelup'}
+                onClick={() => {
+                  if (panel !== 'levelup') void levelUp.refresh()
+                  togglePanel('levelup')
+                }}
+                data-tip={levelsReady ? `Level up · ${levelsReady} ready` : 'Level up'}
+                aria-label={levelsReady ? `Level up, ${levelsReady} fighters ready` : 'Level up'}
+              >
+                {ICON_LEVELUP}
+                {levelsReady > 0 && <span className="maprail__badge">{levelsReady}</span>}
+              </button>
+              {panel === 'levelup' && (
+                <div className="mapoverlay railpop railpop--levelup">
+                  <LevelUpOverview lu={levelUp} />
                 </div>
               )}
             </div>
