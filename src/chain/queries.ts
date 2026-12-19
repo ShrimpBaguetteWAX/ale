@@ -144,10 +144,10 @@ export function fetchLandsConfig(): Promise<LandsConfig | undefined> {
  * only a handful of arenas in the whole game, so this is only ever called for
  * planets that actually have one — see `MapView`.
  */
-export function fetchLiveArenas(planet: Planet) {
+export function fetchLiveArenas(planet: Planet, refresh = false) {
   return getAllRows<{ planet: string; land_id: string; fighters: { owner: string }[] }>(
     { code: CONTRACTS.arena, scope: planet, table: 'livearena' },
-    { ttl: TTL.short },
+    { ttl: TTL.short, refresh },
   )
 }
 

@@ -68,6 +68,7 @@ export function ArenaOverview({
   held,
   onTravel,
   onShow,
+  onRefresh,
   boostDecayPerHour,
 }: {
   landsByPlanet: Partial<Record<Planet, Land[]>>
@@ -75,6 +76,8 @@ export function ArenaOverview({
   held: CapturedArena[]
   onTravel: (planet: Planet, x: number, y: number) => void
   onShow: (planet: Planet, x: number, y: number) => void
+  /** Reads the arenas, who holds them and the player's energy again. */
+  onRefresh: () => Promise<void>
   /** lands.ale config, to age the stored boost forward the way the map does. */
   boostDecayPerHour: number
 }) {
@@ -93,6 +96,26 @@ export function ArenaOverview({
   /* The crew and weapon cards in the wallet: the sixth fighter, as the Arena screen's auto-pick fields it. */
   const [cards, setCards] = useState<Awaited<ReturnType<typeof fetchCrewCards>> | null>(null)
   const [chances, setChances] = useState<Chances>({})
+  /* Refreshes asked for: every chance is worked out again, from fresh reads. */
+  const [fresh, setFresh] = useState(0)
+  const [refreshing, setRefreshing] = useState(false)
+  const refresh = async () => {
+    if (refreshing) return
+    setRefreshing(true)
+    try {
+      const [r, c] = await Promise.all([
+        fetchRoster(player.wallet, true).catch(() => null),
+        fetchCrewCards(player.wallet).catch(() => null),
+        onRefresh(),
+      ])
+      if (r) setRoster(r)
+      if (c) setCards(c)
+      setChances({})
+      setFresh((n) => n + 1)
+    } finally {
+      setRefreshing(false)
+    }
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -173,8 +196,8 @@ export function ArenaOverview({
            cannot tell.
         */
         const [check, weather] = await Promise.all([
-          fetchArenaPower(r.planet, r.land.land_id).catch(() => undefined),
-          fetchWeather(r.planet, r.land.land_id).catch(() => null),
+          fetchArenaPower(r.planet, r.land.land_id, fresh > 0).catch(() => undefined),
+          fetchWeather(r.planet, r.land.land_id, fresh > 0).catch(() => null),
         ])
         if (cancelled) return
         const power = check ? Number(check.arena_power) : ARENA_POWER_FULL
@@ -229,7 +252,7 @@ export function ArenaOverview({
     }
     // `chances` is read only to skip what is done; adding it would restart the walk after every arena.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, roster, cards, nftValues, tauntDeduction, levelMod, ageDecay, caps])
+  }, [rows, roster, cards, nftValues, tauntDeduction, levelMod, ageDecay, caps, fresh])
 
   const energy = player.activestats.action_points
   const mine = rows.filter((r) => r.mine).sort((a, b) => (a.since ?? 0) - (b.since ?? 0))
@@ -355,6 +378,19 @@ export function ArenaOverview({
             <img src={asset('/assets/icons/energy.svg')} alt="" />
             {energy.toLocaleString()}
           </span>
+          <button
+            type="button"
+            className={`arenas__refresh${refreshing ? ' is-busy' : ''}`}
+            onClick={() => void refresh()}
+            disabled={refreshing}
+            aria-label="Refresh the arenas"
+            title="Refresh: defenders, who holds what, and every chance"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M20 11a8 8 0 1 0-2.3 5.7" />
+              <path d="M20 4v7h-7" />
+            </svg>
+          </button>
         </div>
       </div>
       <div className="arenas__list">

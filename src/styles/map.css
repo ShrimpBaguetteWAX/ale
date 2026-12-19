@@ -1434,6 +1434,37 @@
   font-weight: var(--fw-bold);
   font-variant-numeric: tabular-nums;
 }
+.arenas__refresh {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid var(--ctl-edge);
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+.arenas__refresh:hover:not(:disabled) {
+  color: var(--white);
+  border-color: var(--purple);
+}
+.arenas__refresh:disabled {
+  cursor: default;
+}
+.arenas__refresh svg {
+  width: 15px;
+  height: 15px;
+}
+.arenas__refresh.is-busy svg {
+  animation: arenas-spin 0.9s linear infinite;
+}
+@keyframes arenas-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 .arenas__energy img {
   width: 15px;
   height: 15px;

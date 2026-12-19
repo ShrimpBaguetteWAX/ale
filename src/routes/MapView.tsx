@@ -536,6 +536,30 @@ export default function MapView() {
     }
   }, [planet, player.planet, landsByPlanet])
 
+  /*
+     The arena list's refresh: who holds what and who defends where, read
+     fresh on every planet with an arena, and the player's energy with them.
+  */
+  const refreshArenas = useCallback(async () => {
+    const planets = PLANETS.filter((p) =>
+      landsByPlanet[p]?.some((l) => l.buildings.some((b) => String(b.building_name) === 'arena')),
+    )
+    const [rows, ...lives] = await Promise.all([
+      fetchCapturedArenas(player.wallet, true).catch(() => null),
+      ...planets.map((p) => fetchLiveArenas(p, true).catch(() => null)),
+    ])
+    if (rows) setHeld(rows)
+    setArenasByPlanet((prev) => {
+      const next = { ...prev }
+      planets.forEach((p, i) => {
+        const live = lives[i]
+        if (live) next[p] = live
+      })
+      return next
+    })
+    await refreshPlayer({ force: true }).catch(() => {})
+  }, [landsByPlanet, player.wallet, refreshPlayer])
+
   /**
    * Landowners are shown by gamertag where they have one. The wallet is a
    * poor label — players know each other by tag — but plenty of Alien Worlds
@@ -1397,6 +1421,7 @@ export default function MapView() {
                     held={held}
                     onTravel={travelToArena}
                     onShow={showArena}
+                    onRefresh={refreshArenas}
                     boostDecayPerHour={landsConfig?.boost_decay_per_hour ?? 0}
                   />
                 </div>
