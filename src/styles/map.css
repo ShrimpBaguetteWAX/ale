@@ -1705,6 +1705,31 @@
   font-size: 11px;
   color: var(--text-faint);
 }
+/* Standing on one of these: go in from the chip; Travel goes to the next. */
+.tv-chip {
+  justify-self: start;
+  max-width: 100%;
+  margin-top: 4px;
+  padding: 2px 9px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(255 196 60 / 12%);
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.tv-chip:hover {
+  background: rgb(255 196 60 / 22%);
+}
+.tv-chip u {
+  text-decoration: none;
+  font-weight: var(--fw-semibold, 600);
+  color: var(--gold);
+}
 .tv__step {
   display: inline-flex;
   align-items: center;
@@ -2470,6 +2495,10 @@
   }
   .railpop--travel .tv__step b {
     min-width: 34px;
+  }
+  /* No room for both: the chip keeps what it does. */
+  .railpop--travel .tv-chip__on {
+    display: none;
   }
   .railpop--travel .ar__go {
     padding-left: 8px;

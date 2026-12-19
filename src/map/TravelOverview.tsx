@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { PLANETS, type Planet } from '@/chain/config'
-import { travelCost } from '@/chain/landId'
+import { landId, travelCost } from '@/chain/landId'
 import type { Land, Player } from '@/chain/types'
 import type { CapturedArena } from '@/arena/queries'
 import { arenaMaintained } from '@/arena/rules'
@@ -8,6 +8,7 @@ import { dungeonMaintained } from '@/dungeon/rules'
 import { playedDungeonsToday } from '@/map/planetStatus'
 import { planetRoute } from '@/map/route'
 import { BUILDING_SRC, RANKED_SRC, boostRank, boostShown, liveBoostPercent } from '@/map/terrain'
+import { unrevealedTavernHere } from '@/tavern/rules'
 import { asset } from '@/assets'
 
 export type TravelKind = 'tavern' | 'arena' | 'dungeon'
@@ -177,13 +178,26 @@ export function TravelOverview({
     return { out, taken }
   }, [config, landsByPlanet, player, held, boostDecayPerHour])
 
+  /*
+     The building under the player is never a trip: Travel always goes to
+     the next one, and the one they stand on gets a chip to go in.
+  */
+  const tavernOpenHere =
+    (!!player.last_tavern?.land_id &&
+      player.last_tavern.planet === player.planet &&
+      player.last_tavern.land_id === landId(player.x, player.y)) ||
+    !!unrevealedTavernHere(player)
   const at = (kind: TravelKind) => {
-    const list = spots.out[kind]
+    const all = spots.out[kind]
+    const under = all.find((s) => s.here)
+    /* A tavern opens only as the tavern screen allows: the one in use, or one still to reveal. */
+    const here = kind === 'tavern' && under && !tavernOpenHere ? undefined : under
+    const list = under ? all.filter((s) => s !== under) : all
     const i = Math.max(
       0,
       list.findIndex((s) => s.key === pick[kind]),
     )
-    return { list, i, spot: list[i] as Spot | undefined }
+    return { list, i, spot: list[i] as Spot | undefined, here }
   }
   const step = (kind: TravelKind, by: number) => {
     const { list, i } = at(kind)
@@ -210,13 +224,15 @@ export function TravelOverview({
       </div>
       <ul className="tv-list">
         {KINDS.map((kind) => {
-          const { list, i, spot } = at(kind)
+          const { list, i, spot, here } = at(kind)
           const short = !!spot && spot.cost > energy
           const where = spot
             ? [`${planetName(spot.planet)} ${spot.x}·${spot.y}`, spot.note, spot.rank ? `rank ${spot.rank}` : '']
                 .filter(Boolean)
                 .join(' · ')
-            : NONE[kind][spots.taken[kind] > 0 ? 0 : 1]
+            : here
+              ? `No other ${kind} to go to`
+              : NONE[kind][spots.taken[kind] > 0 ? 0 : 1]
           return (
             <li
               key={kind}
@@ -227,7 +243,19 @@ export function TravelOverview({
               <span className="tv__name">
                 <b>{TITLE[kind]}</b>
                 <small>{where}</small>
-                {spot?.here && <em>You are standing on it</em>}
+                {here && (
+                  <button
+                    type="button"
+                    className="tv-chip"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      onEnter(kind)
+                    }}
+                  >
+                    <span className="tv-chip__on">You are on one · </span>
+                    <u>{kind === 'arena' ? 'Fight here' : 'Enter here'}</u>
+                  </button>
+                )}
               </span>
               {spot && (
                 <span className="tv__step" onClick={(e) => e.stopPropagation()}>
@@ -250,18 +278,7 @@ export function TravelOverview({
                   </button>
                 </span>
               )}
-              {!spot ? null : spot.here ? (
-                <button
-                  type="button"
-                  className="ar__go ar__go--fight"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onEnter(kind)
-                  }}
-                >
-                  {kind === 'arena' ? 'Fight' : 'Enter'}
-                </button>
-              ) : (
+              {!spot ? null : (
                 <button
                   type="button"
                   className={`ar__go${short ? ' ar__go--short' : ''}`}
