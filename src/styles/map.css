@@ -1530,9 +1530,10 @@
   font-size: var(--fs-sm);
 }
 /* One arena: art, name, chance, the way there. */
+/* The same columns on every row, so the chances and the buttons line up. */
 .ar {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) 52px max-content;
+  grid-template-columns: 40px minmax(0, 1fr) 50px 142px;
   align-items: center;
   gap: 10px;
   padding: 7px 8px;
@@ -1586,37 +1587,55 @@
   color: var(--cyan);
 }
 
-.ar__odds {
+/* The chance, built like Defending's place: number, bar, label. */
+.ar__chance {
   display: grid;
-  gap: 4px;
-  justify-items: end;
+  justify-items: center;
+  gap: 3px;
+}
+.ar__chance b {
   font-family: var(--font-display);
-  font-size: 16px;
+  font-size: 15px;
   font-weight: var(--fw-bold);
+  line-height: 1;
   font-variant-numeric: tabular-nums;
 }
-.ar__odds span {
-  width: 100%;
+.ar__chance b small {
+  font-size: 10px;
+  font-weight: var(--fw-medium);
+  color: var(--text-faint);
+}
+.ar__bar {
+  display: block;
+  width: 34px;
   height: 3px;
-  border-radius: 2px;
+  border-radius: 1px;
   background: rgb(255 255 255 / 10%);
   overflow: hidden;
 }
-.ar__odds span i {
+.ar__bar i {
   display: block;
   height: 100%;
   background: currentColor;
 }
-.ar__odds--good {
+.ar__chance em {
+  font-style: normal;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+.ar__chance.is-good {
   color: var(--teal);
 }
-.ar__odds--even {
+.ar__chance.is-even {
   color: var(--gold);
 }
-.ar__odds--bad {
+.ar__chance.is-bad {
   color: #ff6b6b;
 }
-.ar__odds--wait {
+.ar__chance.is-wait {
   color: var(--text-faint);
 }
 
@@ -1724,13 +1743,16 @@
 }
 
 /* The map's gold travel tag, flat and at row size. */
+/* One width on every row: the label left, the trip's cost right. */
 .ar__go {
-  justify-self: end;
+  justify-self: stretch;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
   height: 32px;
-  padding: 0 6px 0 11px;
+  padding: 0 5px 0 10px;
   border: 0;
   border-radius: var(--radius-sm);
   background: var(--grad-gold);
@@ -1748,6 +1770,7 @@
   filter: brightness(1.08);
 }
 .ar__go--fight {
+  justify-content: center;
   padding: 0 14px;
 }
 .ar__go--short {
@@ -1799,7 +1822,7 @@
     max-height: calc(100vh - var(--map-inset-bottom, 0px) - 160px);
   }
   .railpop--arenas .ar {
-    grid-template-columns: 36px minmax(0, 1fr) 42px max-content;
+    grid-template-columns: 36px minmax(0, 1fr) 44px 126px;
     gap: 8px;
     padding: 7px 6px;
   }
@@ -1819,7 +1842,7 @@
   .railpop--arenas .ar__name b {
     font-size: 12px;
   }
-  .railpop--arenas .ar__odds {
+  .railpop--arenas .ar__chance b {
     font-size: 14px;
   }
   .railpop--arenas .ar__go {

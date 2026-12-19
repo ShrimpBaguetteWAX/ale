@@ -487,31 +487,38 @@ export function ArenaOverview({
     if (r.mine) return <DefendRow key={r.key} r={r} wallet={player.wallet} art={art} name={name(r)} />
     /* 'closed' rows are filtered out before they get here. */
     const c = chances[r.key] as number | null | 'error' | undefined
-    const odds =
-      c === 'error' ? (
-        <span className="ar__odds ar__odds--wait" title="This arena could not be read from the network. Refresh to try again.">
-          –
+    /* The chance as Defending shows the place: the number, a bar, a label. */
+    const pct = c === null ? 100 : typeof c === 'number' ? Math.round(c * 100) : null
+    const tone = c === null ? 'good' : typeof c === 'number' ? (c >= 0.6 ? 'good' : c >= 0.4 ? 'even' : 'bad') : 'wait'
+    const odds = (
+      <span
+        className={`ar__chance is-${tone}`}
+        title={
+          c === 'error'
+            ? 'This arena could not be read from the network. Refresh to try again.'
+            : c === null
+              ? 'Nobody defends it: the first challenger takes it without a fight'
+              : pct !== null
+                ? `Auto-pick's team and cards win ${pct} of 100 simulated fights here, in this arena's weather`
+                : undefined
+        }
+      >
+        <b>
+          {pct === null ? (
+            c === 'error' ? '–' : '…'
+          ) : (
+            <>
+              {pct}
+              <small>%</small>
+            </>
+          )}
+        </b>
+        <span className="ar__bar">
+          <i style={{ width: `${pct ?? 0}%` }} />
         </span>
-      ) : c === undefined ? (
-        <span className="ar__odds ar__odds--wait">…</span>
-      ) : c === null ? (
-        <span className="ar__odds ar__odds--good" title="Nobody defends it: the first challenger takes it without a fight">
-          100%
-          <span>
-            <i style={{ width: '100%' }} />
-          </span>
-        </span>
-      ) : (
-        <span
-          className={`ar__odds ar__odds--${c >= 0.6 ? 'good' : c >= 0.4 ? 'even' : 'bad'}`}
-          title={`Auto-pick's team and cards win ${Math.round(c * 100)} of 100 simulated fights here, in this arena's weather`}
-        >
-          {Math.round(c * 100)}%
-          <span>
-            <i style={{ width: `${Math.round(c * 100)}%` }} />
-          </span>
-        </span>
-      )
+        <em>Chance</em>
+      </span>
+    )
     const short = r.cost !== null && r.cost > energy
     const action = r.here ? (
       <Link className="ar__go ar__go--fight" to="/arena" onClick={(e) => e.stopPropagation()}>
@@ -528,12 +535,12 @@ export function ArenaOverview({
           e.stopPropagation()
           onTravel(r.planet, r.land.x, r.land.y)
         }}
-        title={short ? `You have ${energy} energy` : `Travel to ${planetName(r.planet)} ${r.land.x}·${r.land.y}`}
+        title={short ? `The trip costs ${r.cost.toLocaleString('en-US')} energy; you have ${energy.toLocaleString('en-US')}` : `Travel to ${planetName(r.planet)} ${r.land.x}·${r.land.y}`}
       >
-        {short ? 'Need' : 'Travel'}
+        Travel
         <span className="ar__cost">
           <img src={asset('/assets/icons/energy.svg')} alt="energy" />
-          {r.cost}
+          {r.cost.toLocaleString('en-US')}
         </span>
       </button>
     )
