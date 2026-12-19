@@ -226,12 +226,21 @@ const ICON_EYE = (open: boolean) => (
     {!open && <path d="M4 20 20 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />}
   </svg>
 )
-const ICON_LEGEND = (
+/* The View tile: the map's layers. */
+const ICON_VIEW = (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="m12 3 9 5-9 5-9-5 9-5Z" />
+    <path d="m3 13 9 5 9-5" />
+  </svg>
+)
+const ICON_PLUS = (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-    <circle cx="5" cy="7" r="1.6" fill="currentColor" stroke="none" />
-    <circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none" />
-    <circle cx="5" cy="17" r="1.6" fill="currentColor" stroke="none" />
-    <path d="M10 7h9M10 12h9M10 17h9" />
+    <path d="M12 5v14M5 12h14" />
+  </svg>
+)
+const ICON_MINUS = (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+    <path d="M5 12h14" />
   </svg>
 )
 const ICON_FIND = (
@@ -239,16 +248,6 @@ const ICON_FIND = (
     <circle cx="12" cy="12" r="6" />
     <path d="M12 2v4M12 18v4M2 12h4M18 12h4" />
     <circle cx="12" cy="12" r="1.5" fill="currentColor" />
-  </svg>
-)
-const ICON_MENU = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-    <path d="M4 7h16M4 12h16M4 17h16" />
-  </svg>
-)
-const ICON_CLOSE = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-    <path d="M6 6l12 12M18 6 6 18" />
   </svg>
 )
 /* A pickaxe, for the reward pools. */
@@ -289,7 +288,7 @@ const CHEV = (dir: 'left' | 'right') => (
 )
 
 /** What is open on the rail or the pill: one at a time. */
-type Panel = 'planets' | 'legend' | 'quests' | 'arenas' | 'mining'
+type Panel = 'planets' | 'view' | 'quests' | 'arenas' | 'mining'
 
 export default function MapView() {
   const player = useGame((s) => s.player)!
@@ -351,7 +350,6 @@ export default function MapView() {
      On a phone the rail is folded behind one corner button; this is whether
      it is open. A wide screen never folds it, and ignores this.
   */
-  const [railOpen, setRailOpen] = useState(false)
   const [folded, setFolded] = useState(() => {
     try {
       return localStorage.getItem(HERETAG_KEY) === '1'
@@ -392,6 +390,18 @@ export default function MapView() {
      hold, and a wide screen has room for both.
   */
   const [bare, setBare] = useState(false)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'h' && e.key !== 'H') return
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return
+      const t = e.target as HTMLElement | null
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return
+      setBare((v) => !v)
+      setPanel(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   const [owners, setOwners] = useState<Record<string, string>>({})
   const [tags, setTags] = useState<Record<string, string>>({})
 
@@ -770,7 +780,6 @@ export default function MapView() {
     setTravelError(null)
     /* A tap on the map is also how a menu is put away. */
     setPanel(null)
-    setRailOpen(false)
     window.clearTimeout(settleTimer.current)
     if (!byTouch) {
       setArmed(true)
@@ -957,7 +966,6 @@ export default function MapView() {
   const showArena = (p: Planet, x: number, y: number) => {
     enterArena.current = null
     setPanel(null)
-    setRailOpen(false)
     setArmed(true)
     setTravelError(null)
     setAutoTravel(null)
@@ -1363,31 +1371,11 @@ export default function MapView() {
           />
 
           {/*
-            One rail for every control. The eye heads it at every width and
-            is all that is left of it when the furniture is put away, because
-            it is the way to bring the furniture back.
-
-            On a phone the rail folds behind one corner button, which carries
-            the quests badge so nothing ready to claim is hidden by the fold.
-            Find me moves to its own round button under the thumb, and the
-            zoom buttons go: a phone pinches. The level stays in the rail and
-            still resets the zoom.
+            One rail: the places to go (Briefing, Arenas, Mining, Quests) and
+            one View tile for looking at the map. Short enough to stand in a
+            phone's corner without a menu button; Find me keeps its own round
+            button under the thumb there.
           */}
-          <button
-            type="button"
-            className="maprail__toggle"
-            aria-expanded={railOpen}
-            onClick={() => {
-              setRailOpen((v) => !v)
-              setPanel(null)
-            }}
-            aria-label={railOpen ? 'Close the map controls' : 'Map controls'}
-          >
-            {railOpen ? ICON_CLOSE : ICON_MENU}
-            {!railOpen && claimable.length + chores > 0 && (
-              <span className="maprail__badge">{claimable.length + chores}</span>
-            )}
-          </button>
           <button
             type="button"
             className="mapfind"
@@ -1399,7 +1387,7 @@ export default function MapView() {
           >
             {ICON_FIND}
           </button>
-          <div className={`maprail${railOpen ? ' maprail--open' : ''}`}>
+          <div className="maprail">
             {/*
               The way to the Briefing from the map, where a returning trainer
               lands, with how many sections have something waiting: the same
@@ -1481,69 +1469,60 @@ export default function MapView() {
                 )}
               </div>
             )}
-            <button
-              type="button"
-              className="maprail__btn"
-              aria-pressed={bare}
-              onClick={() => {
-                setBare((v) => !v)
-                /* A panel left open off a hidden tile is a panel with nothing to close it. */
-                setPanel(null)
-              }}
-              data-tip={bare ? 'Show the map controls' : 'Hide the map controls'}
-              aria-label={bare ? 'Show the map controls' : 'Hide the map controls'}
-            >
-              {ICON_EYE(!bare)}
-            </button>
-            {!bare && (
-              <>
-                <div className="maprail__slot">
+            {/*
+              View: everything about looking at the map rather than going
+              somewhere on it — the zoom, putting the controls away, and the
+              map key — behind one tile. While the controls are away the tile
+              is the way back, and H does both.
+            */}
+            <div className="maprail__slot">
+              <button
+                type="button"
+                className="maprail__btn"
+                aria-expanded={panel === 'view'}
+                aria-pressed={bare || undefined}
+                onClick={() => (bare ? setBare(false) : togglePanel('view'))}
+                data-tip={bare ? 'Show the map controls (H)' : 'View'}
+                aria-label={bare ? 'Show the map controls' : 'View: zoom, map key, hide the controls'}
+              >
+                {bare ? ICON_EYE(false) : ICON_VIEW}
+              </button>
+              {panel === 'view' && !bare && (
+                <div className="mapoverlay railpop railpop--view">
+                  <div className="vw__zoom">
+                    <button type="button" onClick={() => zoomApi.current?.zoomOut()} aria-label="Zoom out">
+                      {ICON_MINUS}
+                    </button>
+                    <button
+                      type="button"
+                      className="vw__level"
+                      onClick={() => zoomApi.current?.reset()}
+                      title="Back to the opening zoom"
+                      aria-label={`Zoom ${zoomLevel.toFixed(1)} times, back to the opening zoom`}
+                    >
+                      {zoomLevel.toFixed(1)}×
+                    </button>
+                    <button type="button" onClick={() => zoomApi.current?.zoomIn()} aria-label="Zoom in">
+                      {ICON_PLUS}
+                    </button>
+                  </div>
                   <button
                     type="button"
-                    className="maprail__btn"
-                    aria-expanded={panel === 'legend'}
-                    onClick={() => togglePanel('legend')}
-                    data-tip="Legend"
-                    aria-label="Legend"
+                    className="vw__row"
+                    onClick={() => {
+                      setBare(true)
+                      setPanel(null)
+                    }}
                   >
-                    {ICON_LEGEND}
+                    {ICON_EYE(true)}
+                    <span>Hide the map controls</span>
+                    <kbd>H</kbd>
                   </button>
-                  {panel === 'legend' && (
-                    <div className="mapoverlay railpop">
-                      <Legend />
-                    </div>
-                  )}
+                  <div className="vw__sec">Map key</div>
+                  <Legend />
                 </div>
-                <span className="maprail__gap" aria-hidden="true" />
-                <button
-                  type="button"
-                  className="maprail__btn maprail__btn--zoom"
-                  onClick={() => zoomApi.current?.zoomIn()}
-                  data-tip="Zoom in"
-                  aria-label="Zoom in"
-                >
-                  +
-                </button>
-                <button
-                  type="button"
-                  className="maprail__level"
-                  onClick={() => zoomApi.current?.reset()}
-                  title="Back to the opening zoom"
-                  aria-label={`Zoom ${zoomLevel.toFixed(1)} times, back to the opening zoom`}
-                >
-                  {zoomLevel.toFixed(1)}×
-                </button>
-                <button
-                  type="button"
-                  className="maprail__btn maprail__btn--zoom"
-                  onClick={() => zoomApi.current?.zoomOut()}
-                  data-tip="Zoom out"
-                  aria-label="Zoom out"
-                >
-                  &minus;
-                </button>
-              </>
-            )}
+              )}
+            </div>
           </div>
 
           {loading && (

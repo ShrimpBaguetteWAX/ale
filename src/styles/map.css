@@ -1163,33 +1163,6 @@
   color: var(--gold);
 }
 
-/* The seam between the view controls and the zoom. */
-.maprail__gap {
-  display: block;
-  height: 8px;
-  background: rgb(0 0 0 / 25%);
-  border-bottom: 1px solid var(--line-soft);
-}
-
-.maprail__level {
-  width: 42px;
-  height: 30px;
-  padding: 0;
-  border: 0;
-  border-bottom: 1px solid var(--line-soft);
-  background: transparent;
-  color: var(--text-faint);
-  font-family: var(--font-display);
-  font-size: 10px;
-  font-weight: var(--fw-bold);
-  letter-spacing: 0.05em;
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
-}
-.maprail__level:hover {
-  color: var(--white);
-}
-
 /* Finished quests, counted on the tile that opens them. */
 .maprail__badge {
   position: absolute;
@@ -1273,37 +1246,10 @@
  * level. Find me is its own round button at the bottom right, under the
  * thumb, and the zoom buttons are gone, because a phone pinches.
  */
-.maprail__toggle,
 .mapfind {
   display: none;
 }
 @media (max-width: 719px) {
-  .maprail__toggle {
-    position: absolute;
-    right: var(--sp-3);
-    top: var(--sp-3);
-    z-index: 6;
-    display: grid;
-    place-items: center;
-    width: 38px;
-    height: 38px;
-    padding: 0;
-    color: var(--text-dim);
-    background: rgb(5 16 30 / 85%);
-    border: 1px solid var(--line-bright);
-    border-radius: 10px;
-    box-shadow: var(--shadow);
-    cursor: pointer;
-  }
-  .maprail__toggle[aria-expanded='true'] {
-    color: var(--white);
-    background: var(--violet-glass);
-  }
-  .maprail__toggle svg {
-    width: 18px;
-    height: 18px;
-  }
-
   .mapfind {
     position: absolute;
     right: var(--sp-3);
@@ -1330,18 +1276,10 @@
     height: 20px;
   }
 
+  /* No menu button now: the rail stands just under the planet bar. */
   .maprail {
-    top: calc(var(--sp-3) + 44px);
+    top: calc(var(--sp-3) + 48px);
     width: 38px;
-    transform-origin: top right;
-    transition:
-      transform var(--dur-fast) var(--ease),
-      opacity var(--dur-fast) var(--ease);
-  }
-  .maprail:not(.maprail--open) {
-    transform: scale(0.6);
-    opacity: 0;
-    pointer-events: none;
   }
   .maprail__btn {
     width: 36px;
@@ -1350,15 +1288,6 @@
   .maprail__btn svg {
     width: 17px;
     height: 17px;
-  }
-  .maprail__btn--zoom,
-  .maprail__gap {
-    display: none;
-  }
-  .maprail__level {
-    width: 36px;
-    border-bottom: 0;
-    border-radius: 0 0 9px 9px;
   }
 }
 
@@ -1382,6 +1311,97 @@
 .railpop--quests {
   width: min(400px, calc(100vw - 90px));
   padding: var(--sp-2);
+}
+
+/* ---------- View: zoom, hiding the controls, the map key ---------- */
+
+.railpop--view {
+  width: 240px;
+  padding: 12px;
+  display: grid;
+  gap: 10px;
+}
+.vw__zoom {
+  display: grid;
+  grid-template-columns: 40px 1fr 40px;
+  height: 36px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.vw__zoom button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+.vw__zoom button:hover {
+  background: var(--ctl-glass);
+  color: var(--white);
+}
+.vw__zoom svg {
+  width: 18px;
+  height: 18px;
+}
+.vw__zoom .vw__level {
+  border-left: 1px solid var(--line-soft);
+  border-right: 1px solid var(--line-soft);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: var(--fw-bold);
+  color: var(--white);
+  font-variant-numeric: tabular-nums;
+}
+.vw__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.vw__row:hover {
+  background: var(--ctl-glass);
+  color: var(--white);
+}
+.vw__row svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--text-dim);
+}
+.vw__row kbd {
+  margin-left: auto;
+  padding: 1px 5px;
+  border: 1px solid var(--line-soft);
+  border-radius: 4px;
+  font: var(--fw-bold) 10px var(--font-display);
+  color: var(--text-faint);
+}
+.vw__sec {
+  margin-top: 2px;
+  font-family: var(--font-display);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+/* A phone pinches; View keeps the map key and hiding the controls. */
+@media (max-width: 719px) {
+  .railpop--view .vw__zoom {
+    display: none;
+  }
 }
 
 /* ---------- Mining ---------- */
@@ -2982,8 +3002,7 @@
     backdrop-filter: blur(14px) saturate(1.4);
     -webkit-backdrop-filter: blur(14px) saturate(1.4);
   }
-  .shell--flush .planetmenu,
-  .shell--flush .maprail__toggle {
+  .shell--flush .planetmenu {
     top: calc(var(--sp-3) + var(--map-inset-top));
   }
   .shell--flush .maprail {
@@ -2995,7 +3014,7 @@
   }
 }
 @media (max-width: 719px) {
-  /* Under the menu button, which only a phone has. */
+  /* Under the planet bar, which spans a phone. */
   .shell--flush .maprail {
     top: calc(56px + var(--map-inset-top));
   }
