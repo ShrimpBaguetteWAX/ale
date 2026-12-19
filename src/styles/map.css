@@ -1546,13 +1546,11 @@
 .ar:hover {
   background: var(--ctl-hover-fill);
 }
+/* The map's arena building, standing free like on the map. */
 .ar__art {
   width: 40px;
   height: 40px;
-  border-radius: 8px;
-  object-fit: cover;
-  background: rgb(0 0 0 / 30%);
-  border: 1px solid var(--line-soft);
+  object-fit: contain;
 }
 .ar__name {
   min-width: 0;

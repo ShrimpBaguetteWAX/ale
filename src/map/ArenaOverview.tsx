@@ -22,7 +22,7 @@ import { fieldedStats } from '@/fight/scaling'
 import { planetRoute } from '@/map/route'
 import { shortSpan } from '@/map/tileSteps'
 import type { LiveArena } from '@/map/planetStatus'
-import { boostShown, liveBoostPercent } from '@/map/terrain'
+import { boostRank, boostShown, liveBoostPercent, RANKED_SRC } from '@/map/terrain'
 import { asset } from '@/assets'
 import { HoverPopover, useHoverCard } from '@/components/HoverPopover'
 import { FighterHoverCard } from '@/components/FighterPanel'
@@ -480,11 +480,16 @@ export function ArenaOverview({
       {planetName(r.planet)} <em>{r.land.x}·{r.land.y}</em>
     </b>
   )
-  const art = <img className="ar__art" src={asset('/assets/buildings/arena.webp')} alt="" />
+  /* The map's own arena, its cloth coloured by the boost rank as it stands there. */
+  const art = (r: Row) => {
+    const b = r.land.buildings[0]
+    const rank = boostRank(liveBoostPercent(Number(b?.boost_score ?? 0), String(b?.boost_score_update ?? ''), boostDecayPerHour))
+    return <img className="ar__art" src={RANKED_SRC.arena[rank - 1].lit} alt="" title={`Boost rank ${rank}`} />
+  }
 
   const row = (r: Row) => {
     const show = () => onShow(r.planet, r.land.x, r.land.y)
-    if (r.mine) return <DefendRow key={r.key} r={r} wallet={player.wallet} art={art} name={name(r)} />
+    if (r.mine) return <DefendRow key={r.key} r={r} wallet={player.wallet} art={art(r)} name={name(r)} />
     /* 'closed' rows are filtered out before they get here. */
     const c = chances[r.key] as number | null | 'error' | undefined
     /* The chance as Defending shows the place: the number, a bar, a label. */
@@ -546,7 +551,7 @@ export function ArenaOverview({
     )
     return (
       <li key={r.key} className="ar" onClick={show}>
-        {art}
+        {art(r)}
         <span className="ar__name">
           {name(r)}
           {r.here ? (
