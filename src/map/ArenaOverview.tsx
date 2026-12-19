@@ -42,7 +42,6 @@ import { asset } from '@/assets'
  */
 
 
-const MINE_OPEN = 'al.map.arenas.mineOpen'
 const planetName = (p: string) => p.charAt(0).toUpperCase() + p.slice(1)
 
 interface Row {
@@ -86,13 +85,8 @@ export function ArenaOverview({
   const config = useGame((s) => s.config)
   const { levelMod, ageDecay, caps, nftValues } = useConfig()
   const tauntDeduction = useLazyConfig('fightCost')
-  /* Your own can run to dozens; folded, the ones to take come first. Remembered. */
-  const [mineOpen, setMineOpen] = useState(() => localStorage.getItem(MINE_OPEN) !== '0')
-  const toggleMine = () =>
-    setMineOpen((v) => {
-      localStorage.setItem(MINE_OPEN, v ? '0' : '1')
-      return !v
-    })
+  /* Two tabs: the arenas to take, open every time, and your own. */
+  const [tab, setTab] = useState<'take' | 'mine'>('take')
   const [roster, setRoster] = useState<RosterFighter[] | null>(null)
   /* The crew and weapon cards in the wallet: the sixth fighter, as the Arena screen's auto-pick fields it. */
   const [cards, setCards] = useState<Awaited<ReturnType<typeof fetchCrewCards>> | null>(null)
@@ -343,7 +337,7 @@ export function ArenaOverview({
       ) : (
         <span
           className={`ar__odds ar__odds--${c >= 0.6 ? 'good' : c >= 0.4 ? 'even' : 'bad'}`}
-          title={`Auto-pick's five win ${Math.round(c * 100)} of 100 simulated fights here (no crew card, no weather)`}
+          title={`Auto-pick's team and cards win ${Math.round(c * 100)} of 100 simulated fights here, in this arena's weather`}
         >
           {Math.round(c * 100)}%
           <span>
@@ -419,21 +413,39 @@ export function ArenaOverview({
             </svg>
           </button>
         </div>
+        <div className="tabs arenas__tabs" role="tablist" aria-label="Arenas">
+          <button
+            type="button"
+            role="tab"
+            className="tabs__tab"
+            aria-selected={tab === 'take'}
+            onClick={() => setTab('take')}
+          >
+            To take <span className="tabs__count">{rest.length}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            className="tabs__tab"
+            aria-selected={tab === 'mine'}
+            onClick={() => setTab('mine')}
+          >
+            Yours <span className="tabs__count">{mine.length}</span>
+          </button>
+        </div>
       </div>
-      <div className="arenas__list">
-        {mine.length > 0 && (
-          <>
-            <button type="button" className="arenas__group arenas__group--fold" aria-expanded={mineOpen} onClick={toggleMine}>
-              Yours · {mine.length}
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="m6 9 6 6 6-6" />
-              </svg>
-            </button>
-            {mineOpen && <ul>{mine.map(row)}</ul>}
-          </>
+      <div className="arenas__list" role="tabpanel">
+        {tab === 'take' ? (
+          rest.length ? (
+            <ul>{rest.map(row)}</ul>
+          ) : (
+            <p className="arenas__empty">No arena to take right now.</p>
+          )
+        ) : mine.length ? (
+          <ul>{mine.map(row)}</ul>
+        ) : (
+          <p className="arenas__empty">You hold no arena yet.</p>
         )}
-        <div className="arenas__group">To take · {rest.length}</div>
-        {rest.length ? <ul>{rest.map(row)}</ul> : <p className="arenas__empty">No arena to take right now.</p>}
       </div>
     </div>
   )

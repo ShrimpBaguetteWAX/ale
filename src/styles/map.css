@@ -1496,37 +1496,21 @@
   margin: 0;
   padding: 0;
 }
-.arenas__group {
-  margin: 12px 6px 4px;
-  font-family: var(--font-display);
-  font-size: 10px;
-  font-weight: var(--fw-medium);
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--text-faint);
+/* To take and Yours: the game's tabs, each half the width. */
+.arenas__tabs {
+  margin: 0;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line-soft);
 }
-.arenas__group--fold {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
+.arenas__tabs .tabs__tab {
+  flex: 1;
+  justify-content: center;
 }
-.arenas__group--fold:hover {
-  color: var(--white);
-}
-.arenas__group--fold svg {
-  width: 13px;
-  height: 13px;
-  transition: transform var(--dur-fast) var(--ease);
-}
-.arenas__group--fold[aria-expanded='false'] svg {
-  transform: rotate(-90deg);
+.arenas__list > ul {
+  margin-top: 6px;
 }
 .arenas__empty {
-  margin: 4px 6px;
+  margin: 12px 6px 4px;
   color: var(--text-faint);
   font-size: var(--fs-sm);
 }
