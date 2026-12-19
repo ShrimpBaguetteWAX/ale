@@ -1625,6 +1625,165 @@
   height: 13px;
 }
 
+/* ---------- Travel ---------- */
+
+.railpop--travel {
+  width: min(500px, calc(100vw - 90px));
+  padding: 0;
+}
+.tv-have {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+.tv-have img {
+  width: 14px;
+  height: 14px;
+}
+.tv-list {
+  list-style: none;
+  margin: 0;
+  padding: 6px 8px;
+}
+.tv {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto 142px;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.tv + .tv {
+  margin-top: 2px;
+}
+.tv:hover {
+  background: rgb(255 255 255 / 4%);
+}
+.tv--none {
+  cursor: default;
+}
+.tv--none:hover {
+  background: none;
+}
+.tv__art {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+}
+.tv__name {
+  display: grid;
+  min-width: 0;
+}
+.tv__name b {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: var(--fw-bold);
+  letter-spacing: 0.04em;
+  color: var(--white);
+}
+.tv__name small {
+  font-size: 12px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tv__name em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+.tv__step {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.tv__step button {
+  width: 22px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--line-soft);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+.tv__step button:hover:not(:disabled) {
+  border-color: var(--ctl-hover);
+  color: var(--white);
+}
+.tv__step button:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+.tv__step b {
+  min-width: 44px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: var(--fw-semibold, 600);
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+.tv-auto {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 10px;
+  padding: 10px 16px 12px;
+  border-top: 1px solid var(--line-soft);
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+}
+.tv-auto input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.tv-auto small {
+  grid-column: 2;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+.tv-switch {
+  grid-row: span 2;
+  position: relative;
+  width: 32px;
+  height: 18px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 14%);
+  transition: background 0.15s;
+}
+.tv-switch i {
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #cfd8ea;
+  transition: left 0.15s;
+}
+.tv-auto input:checked + .tv-switch {
+  background: var(--cyan);
+}
+.tv-auto input:checked + .tv-switch i {
+  left: 16px;
+  background: #fff;
+}
+.tv-auto input:focus-visible + .tv-switch {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
 /* ---------- Level up ---------- */
 
 .maprail__btn--levelup.is-ready,
@@ -2259,7 +2418,8 @@
 @media (max-width: 719px) {
   .railpop--arenas,
   .railpop--mine,
-  .railpop--levelup {
+  .railpop--levelup,
+  .railpop--travel {
     position: fixed;
     left: 0;
     right: 0;
@@ -2273,12 +2433,14 @@
   }
   .railpop--arenas::after,
   .railpop--mine::after,
-  .railpop--levelup::after {
+  .railpop--levelup::after,
+  .railpop--travel::after {
     display: none;
   }
   .railpop--arenas::before,
   .railpop--mine::before,
-  .railpop--levelup::before {
+  .railpop--levelup::before,
+  .railpop--travel::before {
     content: '';
     display: block;
     width: 40px;
@@ -2286,6 +2448,24 @@
     margin: 8px auto 0;
     border-radius: 2px;
     background: rgb(255 255 255 / 25%);
+  }
+  .railpop--travel .tv {
+    grid-template-columns: 34px minmax(0, 1fr) auto 120px;
+    gap: 6px;
+    padding: 7px 2px;
+  }
+  .railpop--travel .tv__step button {
+    width: 20px;
+  }
+  .railpop--travel .tv__art {
+    width: 36px;
+    height: 36px;
+  }
+  .railpop--travel .tv__step b {
+    min-width: 34px;
+  }
+  .railpop--travel .ar__go {
+    padding-left: 8px;
   }
   .railpop--levelup .lu {
     grid-template-columns: 40px minmax(0, 1fr) 50px 30px 98px;

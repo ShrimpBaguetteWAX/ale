@@ -18,6 +18,7 @@ import { QuestClaims, useClaimableQuests } from '@/map/MapQuests'
 import { MiningOverview, readyPools } from '@/map/MiningOverview'
 import { LevelUpOverview, useLevelUp } from '@/map/LevelUpOverview'
 import { ArenaOverview } from '@/map/ArenaOverview'
+import { TravelOverview, type TravelKind } from '@/map/TravelOverview'
 import { shortSpan } from '@/map/tileSteps'
 import { hotKey, hottestLands } from '@/map/hot'
 import {
@@ -234,6 +235,12 @@ const ICON_LEVELUP = (
     <path d="m6 19 6-6 6 6" />
   </svg>
 )
+/* A paper plane: quick trips to the nearest tavern, arena or dungeon. */
+const ICON_GO = (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M3 11 21 3l-8 18-2-8-8-2Z" />
+  </svg>
+)
 /* The View tile: the map's layers. */
 const ICON_VIEW = (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -296,7 +303,7 @@ const CHEV = (dir: 'left' | 'right') => (
 )
 
 /** What is open on the rail or the pill: one at a time. */
-type Panel = 'planets' | 'view' | 'quests' | 'arenas' | 'mining' | 'levelup'
+type Panel = 'planets' | 'view' | 'quests' | 'arenas' | 'mining' | 'levelup' | 'travel'
 
 export default function MapView() {
   const player = useGame((s) => s.player)!
@@ -348,6 +355,8 @@ export default function MapView() {
   const [autoTravel, setAutoTravel] = useState<string | null>(null)
   /* The arena list's trip ends in the arena: the tile (planet:x,y) to enter once the player is there. */
   const enterArena = useRef<string | null>(null)
+  /* Where that trip goes in on arrival: the arena, a tavern or a dungeon. */
+  const enterPath = useRef('/arena')
   const navigate = useNavigate()
   /* A tile the arena list asked the map to centre on. */
   const [focus, setFocus] = useState<{ x: number; y: number; token: number } | null>(null)
@@ -920,7 +929,7 @@ export default function MapView() {
         setRecenter((n) => n + 1)
         await new Promise((r) => setTimeout(r, WARP_TOTAL_MS - WARP_COVERED_MS))
         setJump(null)
-        if (enter) navigate('/arena')
+        if (enter) navigate(enterPath.current)
       } else {
         /*
            A jump the nodes have not caught up with by the end of the poll.
@@ -957,8 +966,8 @@ export default function MapView() {
         }
         if (arrived && arrived.planet !== planet) setPlanet(arrived.planet)
         setRecenter((n) => n + 1)
-        if (enter && arrived) navigate('/arena')
-        else if (enter) setTravelError('The trip went through, but the network has not shown you there yet. Enter the arena from the map in a moment.')
+        if (enter && arrived) navigate(enterPath.current)
+        else if (enter) setTravelError('The trip went through, but the network has not shown you there yet. Go in from the map in a moment.')
       }
     } catch (err) {
       setJump(null)
@@ -974,9 +983,9 @@ export default function MapView() {
      centre on it), and for Travel also set off as soon as the map has priced
      the trip, through the same doTravel the gold tag uses.
   */
-  const showArena = (p: Planet, x: number, y: number) => {
+  const showArena = (p: Planet, x: number, y: number, keepPanel = false) => {
     enterArena.current = null
-    setPanel(null)
+    if (!keepPanel) setPanel(null)
     setArmed(true)
     setTravelError(null)
     setAutoTravel(null)
@@ -995,6 +1004,20 @@ export default function MapView() {
     if (p === player.planet && x === player.x && y === player.y) return navigate('/arena')
     setAutoTravel(`${p}:${x},${y}`)
     enterArena.current = `${p}:${x},${y}`
+    enterPath.current = '/arena'
+  }
+  /* From the Travel panel: the same trip, going in on arrival only if asked. */
+  const travelTo = (p: Planet, x: number, y: number, enter: TravelKind | null) => {
+    showArena(p, x, y)
+    if (p === player.planet && x === player.x && y === player.y) {
+      if (enter) navigate(`/${enter}`)
+      return
+    }
+    setAutoTravel(`${p}:${x},${y}`)
+    if (enter) {
+      enterArena.current = `${p}:${x},${y}`
+      enterPath.current = `/${enter}`
+    }
   }
   /* A trip the map could not price in time (its lands or portals missing) says so instead of doing nothing. */
   useEffect(() => {
@@ -1003,7 +1026,7 @@ export default function MapView() {
       setAutoTravel((cur) => (cur === autoTravel ? null : cur))
       if (enterArena.current === autoTravel) {
         enterArena.current = null
-        setTravelError('Could not work out the trip there. Pick the arena on the map and use Travel.')
+        setTravelError('Could not work out the trip there. Pick it on the map and use Travel.')
       }
     }, 12_000)
     return () => window.clearTimeout(t)
@@ -1482,6 +1505,36 @@ export default function MapView() {
               {panel === 'levelup' && (
                 <div className="mapoverlay railpop railpop--levelup">
                   <LevelUpOverview lu={levelUp} />
+                </div>
+              )}
+            </div>
+            {/*
+              Quick trips: the nearest tavern, arena and dungeon, stepping
+              outward one place at a time.
+            */}
+            <div className="maprail__slot">
+              <button
+                type="button"
+                className="maprail__btn maprail__btn--travel"
+                aria-expanded={panel === 'travel'}
+                onClick={() => togglePanel('travel')}
+                data-tip="Travel"
+                aria-label="Travel to the nearest tavern, arena or dungeon"
+              >
+                {ICON_GO}
+              </button>
+              {panel === 'travel' && (
+                <div className="mapoverlay railpop railpop--travel">
+                  <TravelOverview
+                    player={player}
+                    landsByPlanet={landsByPlanet}
+                    config={config}
+                    held={held}
+                    boostDecayPerHour={landsConfig?.boost_decay_per_hour ?? 0}
+                    onShow={(p, x, y) => showArena(p, x, y, true)}
+                    onTravel={travelTo}
+                    onEnter={(kind) => navigate(`/${kind}`)}
+                  />
                 </div>
               )}
             </div>
