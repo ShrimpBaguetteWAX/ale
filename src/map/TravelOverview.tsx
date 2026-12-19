@@ -7,7 +7,7 @@ import { arenaMaintained } from '@/arena/rules'
 import { dungeonMaintained } from '@/dungeon/rules'
 import { playedDungeonsToday } from '@/map/planetStatus'
 import { planetRoute } from '@/map/route'
-import { BUILDING_SRC, RANKED_SRC, boostRank, liveBoostPercent } from '@/map/terrain'
+import { BUILDING_SRC, RANKED_SRC, boostRank, boostShown, liveBoostPercent } from '@/map/terrain'
 import { asset } from '@/assets'
 
 export type TravelKind = 'tavern' | 'arena' | 'dungeon'
@@ -28,11 +28,16 @@ type CostConfig = Parameters<typeof travelCost>[2]
 const planetName = (p: string) => p.charAt(0).toUpperCase() + p.slice(1)
 const n = (v: number) => v.toLocaleString('en-US')
 const KINDS: TravelKind[] = ['tavern', 'arena', 'dungeon']
-const TITLE: Record<TravelKind, string> = { tavern: 'Tavern', arena: 'Arena', dungeon: 'Dungeon' }
-const NONE: Record<TravelKind, string> = {
-  tavern: 'No tavern to go to',
-  arena: 'No arena within reach',
-  dungeon: 'Every dungeon within reach is run today',
+const TITLE: Record<TravelKind, string> = {
+  tavern: 'Tavern',
+  arena: 'Arena',
+  dungeon: 'Dungeon',
+}
+/* Why a row is empty: everything there is yours or used up, or there is nothing at all. */
+const NONE: Record<TravelKind, [string, string]> = {
+  tavern: ['No tavern to go to', 'No tavern to go to'],
+  arena: ['You defend every arena on the map', 'No arena on the map'],
+  dungeon: ['Every dungeon on the map is run today', 'No dungeon on the map'],
 }
 
 /* Whether to open the place once the trip lands, in this browser. */
@@ -46,7 +51,7 @@ const ENTER_KEY = 'al.travel.enter'
  * Taverns are the player's own, the one they are in included (`setreveal`
  * moves it out of `active_taverns`). Arenas the player holds are left out,
  * since `playarena` will not let them fight their own fighters, and so are
- * dungeons already run today or let decay to nothing.
+ * dungeons already run today. Both leave out buildings decayed off the map.
  */
 export function TravelOverview({
   player,
@@ -67,7 +72,11 @@ export function TravelOverview({
   onTravel: (p: Planet, x: number, y: number, enter: TravelKind | null) => void
   onEnter: (kind: TravelKind) => void
 }) {
-  const [pick, setPick] = useState<Record<TravelKind, string | null>>({ tavern: null, arena: null, dungeon: null })
+  const [pick, setPick] = useState<Record<TravelKind, string | null>>({
+    tavern: null,
+    arena: null,
+    dungeon: null,
+  })
   const [enter, setEnterState] = useState(() => localStorage.getItem(ENTER_KEY) !== '0')
   const setEnter = (v: boolean) => {
     setEnterState(v)
@@ -76,19 +85,45 @@ export function TravelOverview({
   const energy = Number(player.activestats.action_points ?? 0)
 
   const spots = useMemo(() => {
-    const out: Record<TravelKind, Spot[]> = { tavern: [], arena: [], dungeon: [] }
-    if (!config) return out
+    const out: Record<TravelKind, Spot[]> = {
+      tavern: [],
+      arena: [],
+      dungeon: [],
+    }
+    const taken: Record<TravelKind, number> = {
+      tavern: 0,
+      arena: 0,
+      dungeon: 0,
+    }
+    if (!config) return { out, taken }
     const home = landsByPlanet[player.planet]
     const costTo = (p: Planet, x: number, y: number, land: Land | undefined): number | null => {
       if (p === player.planet && x === player.x && y === player.y) return 0
       if (p === player.planet) return travelCost(player, { x, y }, config, !!land?.special_effect)
       return planetRoute(player, { x, y }, p, home, land, config)?.cost ?? null
     }
-    const add = (kind: TravelKind, p: Planet, x: number, y: number, land: Land | undefined, rank: number | null, note = '') => {
+    const add = (
+      kind: TravelKind,
+      p: Planet,
+      x: number,
+      y: number,
+      land: Land | undefined,
+      rank: number | null,
+      note = '',
+    ) => {
       const cost = costTo(p, x, y, land)
       if (cost === null) return
       const here = cost === 0
-      out[kind].push({ key: `${p}:${x},${y}`, planet: p, x, y, cost, here, rank, note })
+      out[kind].push({
+        key: `${p}:${x},${y}`,
+        planet: p,
+        x,
+        y,
+        cost,
+        here,
+        rank,
+        note,
+      })
     }
 
     /* Taverns: the player's own list, plus the one they are using. */
@@ -113,23 +148,41 @@ export function TravelOverview({
         if (!b) continue
         const name = String(b.building_name)
         if (name !== 'arena' && name !== 'dungeon') continue
-        const rank = boostRank(liveBoostPercent(Number(b.boost_score ?? 0), String(b.boost_score_update ?? ''), boostDecayPerHour))
+        /* Decayed off the map: the map no longer draws it, so it is no place to send anyone. */
+        const boost = liveBoostPercent(
+          Number(b.boost_score ?? 0),
+          String(b.boost_score_update ?? ''),
+          boostDecayPerHour,
+        )
+        if (!boostShown(boost)) continue
+        const rank = boostRank(boost)
         if (name === 'arena') {
-          if (!arenaMaintained(land) || heldIds.has(`${p}:${land.land_id}`)) continue
+          if (!arenaMaintained(land)) continue
+          if (heldIds.has(`${p}:${land.land_id}`)) {
+            taken.arena++
+            continue
+          }
           add('arena', p, land.x, land.y, land, rank)
         } else {
-          if (!dungeonMaintained(land) || played.has(`${p}.${land.land_id}`)) continue
+          if (!dungeonMaintained(land)) continue
+          if (played.has(`${p}.${land.land_id}`)) {
+            taken.dungeon++
+            continue
+          }
           add('dungeon', p, land.x, land.y, land, rank)
         }
       }
     }
     for (const k of KINDS) out[k].sort((a, b) => a.cost - b.cost || a.key.localeCompare(b.key))
-    return out
+    return { out, taken }
   }, [config, landsByPlanet, player, held, boostDecayPerHour])
 
   const at = (kind: TravelKind) => {
-    const list = spots[kind]
-    const i = Math.max(0, list.findIndex((s) => s.key === pick[kind]))
+    const list = spots.out[kind]
+    const i = Math.max(
+      0,
+      list.findIndex((s) => s.key === pick[kind]),
+    )
     return { list, i, spot: list[i] as Spot | undefined }
   }
   const step = (kind: TravelKind, by: number) => {
@@ -160,8 +213,10 @@ export function TravelOverview({
           const { list, i, spot } = at(kind)
           const short = !!spot && spot.cost > energy
           const where = spot
-            ? [`${planetName(spot.planet)} ${spot.x}·${spot.y}`, spot.note, spot.rank ? `rank ${spot.rank}` : ''].filter(Boolean).join(' · ')
-            : NONE[kind]
+            ? [`${planetName(spot.planet)} ${spot.x}·${spot.y}`, spot.note, spot.rank ? `rank ${spot.rank}` : '']
+                .filter(Boolean)
+                .join(' · ')
+            : NONE[kind][spots.taken[kind] > 0 ? 0 : 1]
           return (
             <li
               key={kind}
@@ -174,23 +229,28 @@ export function TravelOverview({
                 <small>{where}</small>
                 {spot?.here && <em>You are standing on it</em>}
               </span>
-              <span className="tv__step" onClick={(e) => e.stopPropagation()}>
-                <button type="button" aria-label={`A closer ${kind}`} disabled={i === 0} onClick={() => step(kind, -1)}>
-                  ‹
-                </button>
-                <b>{list.length ? `${i + 1} / ${list.length}` : '0'}</b>
-                <button
-                  type="button"
-                  aria-label={`A further ${kind}`}
-                  disabled={i >= list.length - 1}
-                  onClick={() => step(kind, 1)}
-                >
-                  ›
-                </button>
-              </span>
-              {!spot ? (
-                <span />
-              ) : spot.here ? (
+              {spot && (
+                <span className="tv__step" onClick={(e) => e.stopPropagation()}>
+                  <button
+                    type="button"
+                    aria-label={`A closer ${kind}`}
+                    disabled={i === 0}
+                    onClick={() => step(kind, -1)}
+                  >
+                    ‹
+                  </button>
+                  <b>{list.length ? `${i + 1} / ${list.length}` : '0'}</b>
+                  <button
+                    type="button"
+                    aria-label={`A further ${kind}`}
+                    disabled={i >= list.length - 1}
+                    onClick={() => step(kind, 1)}
+                  >
+                    ›
+                  </button>
+                </span>
+              )}
+              {!spot ? null : spot.here ? (
                 <button
                   type="button"
                   className="ar__go ar__go--fight"

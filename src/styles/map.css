@@ -1667,6 +1667,13 @@
 .tv--none {
   cursor: default;
 }
+/* Nothing to step through: the reason gets the whole row. */
+.railpop--travel .tv.tv--none {
+  grid-template-columns: 40px minmax(0, 1fr);
+}
+.tv--none .tv__name small {
+  white-space: normal;
+}
 .tv--none:hover {
   background: none;
 }
