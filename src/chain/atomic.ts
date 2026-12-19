@@ -297,9 +297,31 @@ export async function fetchAssetTemplates(
  * of individual assets. The tavern only cares *which* templates you hold,
  * because any copy of a template satisfies an objective equally.
  */
+/*
+ * One request per key at a time. On a cold cache several parts of a page ask
+ * for the same catalogue together, and each asked every node: the card
+ * templates went out four times over to three nodes (8.6 MB, measured
+ * 2026-12-18). Each caller gets its own copy of the map.
+ */
+const sharedReads = new Map<string, Promise<unknown>>()
+function shared<T>(key: string, read: () => Promise<T>): Promise<T> {
+  const running = sharedReads.get(key) as Promise<T> | undefined
+  if (running) return running
+  const p = read().finally(() => sharedReads.delete(key))
+  sharedReads.set(key, p)
+  return p
+}
+
 export async function fetchOwnedTemplates(
   owner: string,
   collection = 'alien.worlds',
+): Promise<Map<number, number>> {
+  return new Map(await shared(`owned:${collection}:${owner}`, () => readOwnedTemplates(owner, collection)))
+}
+
+async function readOwnedTemplates(
+  owner: string,
+  collection: string,
 ): Promise<Map<number, number>> {
   const key = `owned:${collection}:${owner}`
   const hit = cacheGet<[number, number][]>(key)
@@ -420,6 +442,13 @@ export interface CardTemplate {
 export async function fetchSchemaTemplates(
   schema: string,
   collection = 'alien.worlds',
+): Promise<Map<number, CardTemplate>> {
+  return new Map(await shared(`templates:${collection}:${schema}`, () => readSchemaTemplates(schema, collection)))
+}
+
+async function readSchemaTemplates(
+  schema: string,
+  collection: string,
 ): Promise<Map<number, CardTemplate>> {
   /* Bumped: caches written from a lagging node hold a short catalogue. */
   /* v3: the rows now carry the IPFS image hash as well. */

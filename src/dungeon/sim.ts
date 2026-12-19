@@ -318,10 +318,16 @@ function matchesStat(f: SimFighter, a: BattleAbility): boolean {
 
 function matchesCondition(f: SimFighter, a: BattleAbility): boolean {
   switch (a.condition_group) {
+    /*
+     * battle.ale accepts "classname" as well as "class" since 2026-12-17: every
+     * Antagonist template says "classname", and fighters keep their own copy.
+     */
     case 'class':
+    case 'classname':
       return a.condition_name === f.classname
+    /* Group Buff: Altan Damage names the race "altans"; the contract matches it to "altan". */
     case 'race':
-      return a.condition_name === f.racename
+      return a.condition_name === f.racename || (a.condition_name === 'altans' && f.racename === 'altan')
     case 'element':
       return a.condition_name === f.element
     case 'stats':
