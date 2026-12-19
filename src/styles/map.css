@@ -1391,9 +1391,27 @@
  * The rail tile's icon is art, not a stroke, so it is sized like the
  * Briefing's rather than like the SVG controls.
  */
+/*
+   The arena art is a filled, coloured icon where the rest of the rail is grey
+   line icons: drawn a little smaller and without its colour, so it sits with
+   them. It brightens with the others on hover and while its list is open.
+*/
 .maprail__btn--arenas img {
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 18px;
+  filter: grayscale(1) brightness(1.05);
+  opacity: 0.78;
+}
+.maprail__btn--arenas:hover img,
+.maprail__btn--arenas[aria-expanded='true'] img {
+  filter: grayscale(1) brightness(1.35);
+  opacity: 1;
+}
+@media (max-width: 719px) {
+  .maprail__btn--arenas img {
+    width: 16px;
+    height: 16px;
+  }
 }
 .railpop--arenas {
   width: min(480px, calc(100vw - 90px));
