@@ -16,6 +16,7 @@ import type { Land, LandsConfig } from '@/chain/types'
 import { MapCanvas, type ZoomApi } from '@/map/MapCanvas'
 import { QuestClaims, useClaimableQuests } from '@/map/MapQuests'
 import { MiningOverview, readyPools } from '@/map/MiningOverview'
+import { useLostArenas } from '@/map/lostArenas'
 import { LevelUpOverview, useLevelUp } from '@/map/LevelUpOverview'
 import { ArenaOverview } from '@/map/ArenaOverview'
 import { TravelOverview, type TravelKind } from '@/map/TravelOverview'
@@ -31,6 +32,7 @@ import {
   BUILDING_SRC,
   MARKER_SRC,
   buildingIcon,
+  boostShown,
   formatBoost,
   liveBoostPercent,
   planetMapSrc,
@@ -316,6 +318,8 @@ export default function MapView() {
   const [arenasByPlanet, setArenasByPlanet] = useState<Partial<Record<Planet, LiveArena[]>>>({})
   /* Arenas the player has won and is now defending — one read, all planets. */
   const [held, setHeld] = useState<CapturedArena[]>([])
+  /* Whose arenas `held` is: until the read for this wallet lands, nothing counts as lost. */
+  const [heldOf, setHeldOf] = useState<string | null>(null)
   const [landsConfig, setLandsConfig] = useState<LandsConfig | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [selected, setSelected] = useState<{ x: number; y: number } | null>(null)
@@ -361,6 +365,33 @@ export default function MapView() {
   /* A tile the arena list asked the map to centre on. */
   const [focus, setFocus] = useState<{ x: number; y: number; token: number } | null>(null)
   const [panel, setPanel] = useState<Panel | null>(null)
+  /*
+     Arenas taken from the trainer since they last opened the list, still
+     standing on the map (one that decayed away was not taken). The list
+     gets them when it opens, and opening it is what clears the tile.
+  */
+  const lostArenas = useLostArenas(player.wallet, heldOf === player.wallet ? held : null)
+  const lostOnMap = useMemo(
+    () =>
+      lostArenas.lost.filter((k) => {
+        const [p, id] = k.split('.')
+        const land = landsByPlanet[p as Planet]?.find((l) => l.land_id === id)
+        const b = land?.buildings[0]
+        return (
+          !!b &&
+          arenaMaintained(land) &&
+          boostShown(
+            liveBoostPercent(
+              Number(b.boost_score ?? 0),
+              String(b.boost_score_update ?? ''),
+              landsConfig?.boost_decay_per_hour ?? 0,
+            ),
+          )
+        )
+      }),
+    [lostArenas.lost, landsByPlanet, landsConfig],
+  )
+  const [lostShown, setLostShown] = useState<string[]>([])
   /* Pools ready to mine, from the player row: no request. */
   const minesReady = readyPools(player)
   /* Fighters ready to level, less those the trainer's markers leave out. */
@@ -515,7 +546,10 @@ export default function MapView() {
     let cancelled = false
     void fetchCapturedArenas(player.wallet, true)
       .then((rows) => {
-        if (!cancelled) setHeld(rows)
+        if (!cancelled) {
+          setHeld(rows)
+          setHeldOf(player.wallet)
+        }
       })
       /* A missing answer just leaves the arenas unmarked. */
       .catch(() => {})
@@ -590,7 +624,10 @@ export default function MapView() {
       fetchCapturedArenas(player.wallet, true).catch(() => null),
       ...planets.map((p) => fetchLiveArenas(p, true).catch(() => null)),
     ])
-    if (rows) setHeld(rows)
+    if (rows) {
+      setHeld(rows)
+      setHeldOf(player.wallet)
+    }
     setArenasByPlanet((prev) => {
       const next = { ...prev }
       planets.forEach((p, i) => {
@@ -1439,13 +1476,22 @@ export default function MapView() {
             <div className="maprail__slot">
               <button
                 type="button"
-                className="maprail__btn maprail__btn--arenas"
+                className={`maprail__btn maprail__btn--arenas${lostOnMap.length ? ' is-lost' : ''}`}
                 aria-expanded={panel === 'arenas'}
-                onClick={() => togglePanel('arenas')}
-                data-tip="Arenas"
-                aria-label="Every arena"
+                onClick={() => {
+                  if (panel !== 'arenas') {
+                    setLostShown(lostOnMap)
+                    lostArenas.seen()
+                  }
+                  togglePanel('arenas')
+                }}
+                data-tip={lostOnMap.length ? `Arenas · ${lostOnMap.length} taken from you` : 'Arenas'}
+                aria-label={lostOnMap.length ? `Every arena, ${lostOnMap.length} taken from you` : 'Every arena'}
               >
                 <img src={asset('/assets/icons/arena.svg')} alt="" />
+                {lostOnMap.length > 0 && (
+                  <span className="maprail__badge maprail__badge--lost">{lostOnMap.length}</span>
+                )}
               </button>
               {panel === 'arenas' && (
                 <div className="mapoverlay railpop railpop--arenas">
@@ -1453,6 +1499,7 @@ export default function MapView() {
                     landsByPlanet={landsByPlanet}
                     arenasByPlanet={arenasByPlanet}
                     held={held}
+                    lost={lostShown}
                     onTravel={travelToArena}
                     onShow={showArena}
                     onRefresh={refreshArenas}

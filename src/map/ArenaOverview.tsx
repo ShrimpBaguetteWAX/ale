@@ -11,7 +11,7 @@ import { fighterAvailable, withNumericIds } from '@/dungeon/rules'
 import type { BattleFighter, RosterFighter } from '@/dungeon/types'
 import { TEAM_SIZE } from '@/dungeon/types'
 import { ARENA_POWER_FULL, applyArenaPower, arenaMaintained } from '@/arena/rules'
-import { fetchArenaChecks, type CapturedArena } from '@/arena/queries'
+import { fetchArenaChecks, fetchCapturedArenas, type CapturedArena } from '@/arena/queries'
 import { autoPickCards, autoPickCardsByOdds, autoPickFighters, keepUnlessBeaten } from '@/fight/autopick'
 import { recallTeam, restoreTeam } from '@/fight/lastTeam'
 import { applyWeather, fetchPlanetWeatherIds, fetchWeatherRow, type Weather } from '@/fight/weather'
@@ -169,6 +169,7 @@ export function ArenaOverview({
   landsByPlanet,
   arenasByPlanet,
   held,
+  lost = [],
   onTravel,
   onShow,
   onRefresh,
@@ -177,6 +178,8 @@ export function ArenaOverview({
   landsByPlanet: Partial<Record<Planet, Land[]>>
   arenasByPlanet: Partial<Record<Planet, LiveArena[]>>
   held: CapturedArena[]
+  /** Arenas taken from the trainer since they last looked (`planet.land_id`): they lead To take, in red. */
+  lost?: string[]
   onTravel: (planet: Planet, x: number, y: number) => void
   onShow: (planet: Planet, x: number, y: number) => void
   /** Reads the arenas, who holds them and the player's energy again. */
@@ -454,12 +457,53 @@ export function ArenaOverview({
   }, [rows, roster, rosterFailed, cards, nftValues, tauntDeduction, levelMod, ageDecay, caps, fresh])
 
   const energy = player.activestats.action_points
+  const lostSet = useMemo(() => new Set(lost), [lost])
+  /*
+     When each lost arena fell: the newest place taken there, from the
+     holders' own `arenacap` rows (one small read each, only for these).
+  */
+  const [takenAt, setTakenAt] = useState<Record<string, number>>({})
+  const lostRows = rows.filter((r) => lostSet.has(r.key) && !r.mine)
+  const lostOwners = lostRows
+    .map((r) => `${r.key}:${[...new Set((r.live?.fighters ?? []).map((f) => String(f.owner)))].join(',')}`)
+    .join('|')
+  useEffect(() => {
+    if (!lostOwners) return
+    let cancelled = false
+    void (async () => {
+      const out: Record<string, number> = {}
+      for (const part of lostOwners.split('|')) {
+        const [key, owners] = part.split(':')
+        const [p, id] = key.split('.')
+        const caps = await Promise.all(
+          owners
+            .split(',')
+            .filter((o) => o && o !== player.wallet)
+            .map((o) => fetchCapturedArenas(o).catch(() => [] as CapturedArena[])),
+        )
+        const times = caps
+          .flat()
+          .filter((c) => c.planet === p && c.land_id === id)
+          .map((c) => Date.parse(c.captured_at + 'Z'))
+          .filter((t) => Number.isFinite(t) && t <= Date.now())
+        if (times.length) out[key] = Math.max(...times)
+      }
+      if (!cancelled) setTakenAt(out)
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [lostOwners, player.wallet])
   const mine = rows.filter((r) => r.mine).sort((a, b) => (a.since ?? 0) - (b.since ?? 0))
   const rest = rows
     /* Closed by the contract's own check (`arena_cleared`): not listed. */
     .filter((r) => !r.mine && chances[r.key] !== 'closed')
     /* Best chance first (an empty arena is a sure win); the cheaper trip breaks a tie. */
     .sort((a, b) => {
+      /* Taken from the trainer: first, so the way back is the first thing seen. */
+      const la = lostSet.has(a.key) ? 1 : 0
+      const lb = lostSet.has(b.key) ? 1 : 0
+      if (la !== lb) return lb - la
       const val = (k: string) => {
         const c = chances[k]
         return c === null ? 1.01 : typeof c === 'number' ? c : -1
@@ -550,11 +594,19 @@ export function ArenaOverview({
       </button>
     )
     return (
-      <li key={r.key} className="ar" onClick={show}>
+      <li key={r.key} className={`ar${lostSet.has(r.key) ? ' ar--lost' : ''}`} onClick={show}>
         {art(r)}
         <span className="ar__name">
           {name(r)}
-          {r.here ? (
+          {lostSet.has(r.key) ? (
+            <small>
+              <i className="ar__lost">
+                <span className="ar__lost-long">Taken from you</span>
+                <span className="ar__lost-short">Lost</span>
+                {takenAt[r.key] ? ` · ${shortSpan(Date.now() - takenAt[r.key])} ago` : ''}
+              </i>
+            </small>
+          ) : r.here ? (
             <small>
               <i>You are here</i>
             </small>
@@ -598,7 +650,10 @@ export function ArenaOverview({
             aria-selected={tab === 'take'}
             onClick={() => setTab('take')}
           >
-            To take <span className="tabs__count">{rest.length}</span>
+            To take{' '}
+            <span className={`tabs__count${rest.some((r) => lostSet.has(r.key)) ? ' tabs__count--lost' : ''}`}>
+              {rest.length}
+            </span>
           </button>
           <button
             type="button"

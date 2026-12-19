@@ -1625,6 +1625,38 @@
   height: 13px;
 }
 
+/* ---------- Arenas taken from you ---------- */
+
+.maprail__btn--arenas.is-lost {
+  background: rgb(255 109 133 / 14%);
+}
+.maprail__badge--lost {
+  background: #ff6d85;
+  color: #2a0008;
+}
+.tabs__count.tabs__count--lost,
+.tabs__tab[aria-selected='true'] .tabs__count.tabs__count--lost {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #ff6d85;
+  color: #2a0008;
+}
+.ar.ar--lost {
+  background: rgb(255 109 133 / 6%);
+  box-shadow: inset 2px 0 0 #ff6d85;
+}
+.ar__name small i.ar__lost {
+  font-style: normal;
+  color: #ff8a9a;
+}
+.ar__lost-short {
+  display: none;
+}
+
 /* ---------- Travel ---------- */
 
 .railpop--travel {
@@ -2499,6 +2531,13 @@
   /* No room for both: the chip keeps what it does. */
   .railpop--travel .tv-chip__on {
     display: none;
+  }
+  /* The short word on a phone row, where the long one cut the time off. */
+  .ar__lost-long {
+    display: none;
+  }
+  .ar__lost-short {
+    display: inline;
   }
   .railpop--travel .ar__go {
     padding-left: 8px;
