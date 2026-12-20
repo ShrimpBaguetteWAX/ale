@@ -260,6 +260,16 @@ const ICON_MINUS = (
     <path d="M5 12h14" />
   </svg>
 )
+const ICON_MENU = (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+    <path d="M4 7h16M4 12h16M4 17h16" />
+  </svg>
+)
+const ICON_CLOSE = (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+    <path d="M6 6l12 12M18 6 6 18" />
+  </svg>
+)
 const ICON_FIND = (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
     <circle cx="12" cy="12" r="6" />
@@ -366,6 +376,11 @@ export default function MapView() {
   const [focus, setFocus] = useState<{ x: number; y: number; token: number } | null>(null)
   const [panel, setPanel] = useState<Panel | null>(null)
   /*
+     On a phone the rail folds behind one button under the planet bar; this
+     is whether it is open. A wider screen never folds it, and ignores this.
+  */
+  const [railOpen, setRailOpen] = useState(false)
+  /*
      Arenas taken from the trainer since they last opened the list, still
      standing on the map (one that decayed away was not taken). The list
      gets them when it opens, and opening it is what clears the tile.
@@ -397,10 +412,6 @@ export default function MapView() {
   /* Fighters ready to level, less those the trainer's markers leave out. */
   const levelUp = useLevelUp(player.wallet ?? null)
   const levelsReady = levelUp.shown.length
-  /*
-     On a phone the rail is folded behind one corner button; this is whether
-     it is open. A wide screen never folds it, and ignores this.
-  */
   const [folded, setFolded] = useState(() => {
     try {
       return localStorage.getItem(HERETAG_KEY) === '1'
@@ -427,6 +438,8 @@ export default function MapView() {
   const { claimable, reload: reloadQuests } = useClaimableQuests()
   /* Sections with something waiting, for the rail's way to the Briefing. */
   const chores = useChoreCount()
+  /* Every count on the rail, for the phone's menu button while it is folded. */
+  const railCount = chores + lostOnMap.length + minesReady + levelsReady + claimable.length
   /*
      Everything over the map, out of the way.
 
@@ -837,6 +850,7 @@ export default function MapView() {
     setTravelError(null)
     /* A tap on the map is also how a menu is put away. */
     setPanel(null)
+    setRailOpen(false)
     window.clearTimeout(settleTimer.current)
     if (!byTouch) {
       setArmed(true)
@@ -1442,11 +1456,29 @@ export default function MapView() {
           />
 
           {/*
-            One rail: the places to go (Briefing, Arenas, Mining, Quests) and
-            one View tile for looking at the map. Short enough to stand in a
-            phone's corner without a menu button; Find me keeps its own round
-            button under the thumb there.
+            One rail: the places to go (Briefing, Arenas, Mining, Level up,
+            Travel, Quests) and one View tile for looking at the map.
+
+            On a phone the rail folds behind one button under the planet bar.
+            The button carries every count on the rail, red when arenas were
+            taken from you, so nothing waiting is hidden by the fold. Find me
+            keeps its own round button under the thumb there.
           */}
+          <button
+            type="button"
+            className={`maprail__toggle${lostOnMap.length ? ' is-lost' : ''}`}
+            aria-expanded={railOpen}
+            onClick={() => {
+              setRailOpen((v) => !v)
+              setPanel(null)
+            }}
+            aria-label={railOpen ? 'Close the map controls' : 'Map controls'}
+          >
+            {railOpen ? ICON_CLOSE : ICON_MENU}
+            {!railOpen && railCount > 0 && (
+              <span className={`maprail__badge${lostOnMap.length ? ' maprail__badge--lost' : ''}`}>{railCount}</span>
+            )}
+          </button>
           <button
             type="button"
             className="mapfind"
@@ -1458,7 +1490,7 @@ export default function MapView() {
           >
             {ICON_FIND}
           </button>
-          <div className="maprail">
+          <div className={`maprail${railOpen ? ' maprail--open' : ''}`}>
             {/*
               The way to the Briefing from the map, where a returning trainer
               lands, with how many sections have something waiting: the same

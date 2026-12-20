@@ -1238,18 +1238,47 @@
 }
 
 /*
- * The rail on a phone: folded behind one corner button.
+ * The rail on a phone: folded behind one button under the planet bar.
  *
- * The button carries the quests badge, so a quest ready to claim still
- * shows while the rail is folded. Opened, the rail drops under it as a
- * shorter column of smaller tiles: quests, the eye, the legend and the zoom
- * level. Find me is its own round button at the bottom right, under the
- * thumb, and the zoom buttons are gone, because a phone pinches.
+ * The button carries every count on the rail (red when arenas were taken
+ * from you), so nothing waiting is hidden while the rail is folded. Opened,
+ * the rail drops under it as a column of smaller tiles. Find me is its own
+ * round button at the bottom right, under the thumb.
  */
+.maprail__toggle,
 .mapfind {
   display: none;
 }
 @media (max-width: 719px) {
+  .maprail__toggle {
+    position: absolute;
+    right: var(--sp-3);
+    top: calc(var(--sp-3) + 48px);
+    z-index: 6;
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    color: var(--text-dim);
+    background: rgb(5 16 30 / 85%);
+    border: 1px solid var(--line-bright);
+    border-radius: 10px;
+    box-shadow: var(--shadow);
+    cursor: pointer;
+  }
+  .maprail__toggle[aria-expanded='true'] {
+    color: var(--white);
+    background: var(--violet-glass);
+  }
+  .maprail__toggle.is-lost:not([aria-expanded='true']) {
+    border-color: #ff6d85;
+  }
+  .maprail__toggle svg {
+    width: 18px;
+    height: 18px;
+  }
+
   .mapfind {
     position: absolute;
     right: var(--sp-3);
@@ -1276,10 +1305,19 @@
     height: 20px;
   }
 
-  /* No menu button now: the rail stands just under the planet bar. */
+  /* Under the menu button, folded away until it is opened. */
   .maprail {
-    top: calc(var(--sp-3) + 48px);
+    top: calc(var(--sp-3) + 92px);
     width: 38px;
+    transform-origin: top right;
+    transition:
+      transform var(--dur-fast) var(--ease),
+      opacity var(--dur-fast) var(--ease);
+  }
+  .maprail:not(.maprail--open) {
+    transform: scale(0.6);
+    opacity: 0;
+    pointer-events: none;
   }
   .maprail__btn {
     width: 36px;
@@ -3520,9 +3558,12 @@
   }
 }
 @media (max-width: 719px) {
-  /* Under the planet bar, which spans a phone. */
-  .shell--flush .maprail {
+  /* The menu button under the planet bar, which spans a phone; the rail under it. */
+  .shell--flush .maprail__toggle {
     top: calc(56px + var(--map-inset-top));
+  }
+  .shell--flush .maprail {
+    top: calc(100px + var(--map-inset-top));
   }
 }
 :root[data-fx='low'] .shell--flush > .topbar,
