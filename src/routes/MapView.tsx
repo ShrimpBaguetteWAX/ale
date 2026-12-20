@@ -376,7 +376,7 @@ export default function MapView() {
   const [focus, setFocus] = useState<{ x: number; y: number; token: number } | null>(null)
   const [panel, setPanel] = useState<Panel | null>(null)
   /*
-     On a phone the rail folds behind one button under the planet bar; this
+     On a phone the rail folds behind one button beside the planet bar; this
      is whether it is open. A wider screen never folds it, and ignores this.
   */
   const [railOpen, setRailOpen] = useState(false)
@@ -1448,7 +1448,11 @@ export default function MapView() {
             viewing={planet}
             current={player.planet}
             open={panel === 'planets'}
-            onToggle={() => togglePanel('planets')}
+            onToggle={() => {
+              togglePanel('planets')
+              /* The planet list drops where the opened rail stands on a phone. */
+              setRailOpen(false)
+            }}
             onPick={(p) => {
               setPlanet(p)
               setPanel(null)
@@ -1459,7 +1463,7 @@ export default function MapView() {
             One rail: the places to go (Briefing, Arenas, Mining, Level up,
             Travel, Quests) and one View tile for looking at the map.
 
-            On a phone the rail folds behind one button under the planet bar.
+            On a phone the rail folds behind one button beside the planet bar.
             The button carries every count on the rail, red when arenas were
             taken from you, so nothing waiting is hidden by the fold. Find me
             keeps its own round button under the thumb there.

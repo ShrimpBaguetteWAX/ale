@@ -1238,7 +1238,7 @@
 }
 
 /*
- * The rail on a phone: folded behind one button under the planet bar.
+ * The rail on a phone: folded behind one button beside the planet bar.
  *
  * The button carries every count on the rail (red when arenas were taken
  * from you), so nothing waiting is hidden while the rail is folded. Opened,
@@ -1250,15 +1250,16 @@
   display: none;
 }
 @media (max-width: 719px) {
+  /* In the planet bar's row, at its right end; as tall as the bar. */
   .maprail__toggle {
     position: absolute;
     right: var(--sp-3);
-    top: calc(var(--sp-3) + 48px);
+    top: var(--sp-3);
     z-index: 6;
     display: grid;
     place-items: center;
-    width: 38px;
-    height: 38px;
+    width: 40px;
+    height: 40px;
     padding: 0;
     color: var(--text-dim);
     background: rgb(5 16 30 / 85%);
@@ -1307,7 +1308,7 @@
 
   /* Under the menu button, folded away until it is opened. */
   .maprail {
-    top: calc(var(--sp-3) + 92px);
+    top: calc(var(--sp-3) + 48px);
     width: 38px;
     transform-origin: top right;
     transition:
@@ -2846,6 +2847,23 @@
   width: 14px;
   height: 10px;
 }
+/*
+ * account.css has a .pstat of its own (a full-width stat row with padding
+ * and a divider), loaded on every screen. Keep it off the planet counts: it
+ * made the pill about 80px wider and turned the teal counts white.
+ */
+.planetmenu .pstat {
+  width: auto;
+  min-height: 0;
+  padding: 0;
+  gap: 5px;
+  background: none;
+  box-shadow: none;
+  color: var(--text-faint);
+}
+.planetmenu .pstat--open {
+  color: var(--teal);
+}
 
 .planetlist {
   left: 0;
@@ -3558,12 +3576,12 @@
   }
 }
 @media (max-width: 719px) {
-  /* The menu button under the planet bar, which spans a phone; the rail under it. */
+  /* The menu button beside the planet bar; the rail under it. */
   .shell--flush .maprail__toggle {
-    top: calc(56px + var(--map-inset-top));
+    top: calc(var(--sp-3) + var(--map-inset-top));
   }
   .shell--flush .maprail {
-    top: calc(100px + var(--map-inset-top));
+    top: calc(56px + var(--map-inset-top));
   }
 }
 :root[data-fx='low'] .shell--flush > .topbar,
