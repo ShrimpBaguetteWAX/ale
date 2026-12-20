@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { fetchOwnedTemplates, resolveAssetIds } from '@/chain/atomic'
 import { landId } from '@/chain/landId'
@@ -24,7 +24,7 @@ import { fetchRoster } from '@/dungeon/queries'
 import { useChainQuery } from '@/chain/useChainQuery'
 import { useConfig, useLazyConfig } from '@/state/useConfig'
 import { MARKERS, markerIcon } from '@/dungeon/filters'
-import { DIRTIES, hireFighter, revealFighter, setFighterMarker } from '@/wharf/actions'
+import { DIRTIES, hireFighter, revealFighter, setFighterMarker, travelAndReveal, hireAndTravel } from '@/wharf/actions'
 import { settle } from '@/wharf/settle'
 import { readableError } from '@/wharf/errors'
 import { asset, artSet } from '@/assets'
@@ -33,6 +33,18 @@ import { CodexReadout, type PanelFighter } from '@/components/FighterPanel'
 import { usePhone } from '@/components/usePhone'
 import { BottomSheet } from '@/components/BottomSheet'
 import { formatNumber } from '@/format'
+import { RecruitReveal } from '@/tavern/RecruitReveal'
+import { TIERS, TIER_ORDER, recruitKey, type Tier } from '@/tavern/recruitTier'
+import { useTier } from '@/tier/useTier'
+import { nextTavern } from '@/tavern/nextTavern'
+import { fetchPlanetLands } from '@/chain/queries'
+import type { Land } from '@/chain/types'
+import type { TierStats } from '@/tier/measure'
+
+/** The last recruit the reveal was played for, so it plays once each. */
+const RECRUIT_SEEN = 'ale.recruitSeen'
+/* Whether Hire walks on to the next tavern too. */
+const HIRE_ONWARD = 'ale.hireOnward'
 
 /**
  * Card art, keyed by template id.
@@ -255,7 +267,7 @@ export default function Tavern() {
   const templates = useLazyConfig('tavernTemplates') ?? null
   const [tab, setTab] = useState(SCHEMA_TABS[0].key)
   const [picked, setPicked] = useState<number[]>([])
-  const [busy, setBusy] = useState<'reveal' | 'hire' | 'marker' | null>(null)
+  const [busy, setBusy] = useState<'reveal' | 'hire' | 'marker' | 'travel' | null>(null)
   /*
      A marker to put on the recruit, chosen before the hire runs.
 
@@ -401,6 +413,159 @@ export default function Tavern() {
      player had already been thrown out of. The redirect waits for the whole
      errand instead.
   */
+  /*
+     The reveal, played once per recruit the first time this screen shows it.
+
+     After a Reveal it opens as soon as the transaction is sent - the cut
+     covers the page and the card waits while the chain answers - so the
+     tavern never shows the recruit before the strikes do. On walking in to
+     a recruit Legend revealed already, it opens covering the screen, before
+     the page is ever painted. Either way the card waits behind the cut until
+     the recruit's tier has been measured: it fights the tier bench first,
+     ahead of anything else being measured.
+  */
+  /*
+     The trip to the next tavern: the cheapest one still on the player's list,
+     priced like the map prices it, made from here. The reveal's cut covers
+     the screen while the chain answers and the new recruit's strikes play in
+     the same scene - the map never shows. A Legend's recruit is revealed by
+     the walk itself; anyone else pays for the reveal in the same signature.
+  */
+  const gameConfig = useGame((s) => s.config)
+  const [homeLands, setHomeLands] = useState<Land[] | undefined>(undefined)
+  useEffect(() => {
+    let live = true
+    fetchPlanetLands(player.planet)
+      .then((lands) => live && setHomeLands(lands))
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [player.planet])
+  const next = useMemo(() => nextTavern(player, homeLands, gameConfig), [player, homeLands, gameConfig])
+  const energy = Number(player.activestats.action_points ?? 0)
+  const legend = isLegend(player)
+  /* The walk, and the reveal when the walk does not include one. */
+  const nextCost = next ? next.cost + (legend ? 0 : (config?.cost_reveal_ap ?? 0)) : 0
+  const nextButton = next && (
+    <button
+      type="button"
+      className="btn btn--ghost tavnext"
+      disabled={busy !== null || energy < nextCost}
+      title={
+        energy < nextCost
+          ? `The trip costs ${nextCost} energy and you have ${energy}`
+          : `Travel to ${next.name} on ${next.planet[0].toUpperCase()}${next.planet.slice(1)} and reveal its recruit${legend ? '' : ` (${next.cost} for the trip, ${nextCost - next.cost} for the reveal)`}`
+      }
+      onClick={() => void doNextTavern()}
+    >
+      {busy === 'travel' && <span className="spinner" />}
+      {busy === 'travel' ? 'Travelling' : 'Next tavern'}
+      <span className="tavnext__cost">
+        {nextCost}
+        <img src={asset('/assets/icons/energy.svg')} alt="energy" />
+      </span>
+    </button>
+  )
+
+  /*
+     Hire, or hire and walk on: a switch beside Hire, kept between visits.
+     On, the hire and the trip (and the reveal, without a Legend Pass) are one
+     signature, and the next recruit's reveal plays as the hire lands.
+  */
+  const [onward, setOnwardState] = useState(() => localStorage.getItem(HIRE_ONWARD) === '1')
+  const setOnward = (on: boolean) => {
+    setOnwardState(on)
+    localStorage.setItem(HIRE_ONWARD, on ? '1' : '0')
+  }
+  const goOn = onward && !!next
+  /* What Hire spends: the hire, and the trip when it walks on. */
+  const hireTotal = breakdown.cost + (goOn ? nextCost : 0)
+  const canAffordHire = energy >= hireTotal
+  const onwardSwitch = next && (
+    <button
+      type="button"
+      className={`hireway${onward ? ' is-on' : ''}`}
+      role="switch"
+      aria-checked={onward}
+      disabled={busy !== null}
+      onClick={() => setOnward(!onward)}
+      title={onward ? `Hire, then travel to ${next.name} (${nextCost} energy more)` : 'Hire and stay here'}
+    >
+      <span className="hireway__track"><span className="hireway__knob" /></span>
+      <span className="hireway__label">Then next tavern</span>
+    </button>
+  )
+
+  const { known: recruitTier } = useTier(revealed ? (fighter as unknown as TierStats) : null, undefined, { reveal: true })
+  const tier = revealed ? (recruitTier?.tier ?? null) : null
+  const seenKey = revealed ? recruitKey(tavern?.land_id, fighter) : null
+  /* tier null: the chain has not answered yet, or the tier is still being measured. */
+  const [reveal, setReveal] = useState<{ tier: Tier | null; covered: boolean; landing?: boolean } | null>(null)
+  /* The badge pops in only when a reveal has just put the recruit here. */
+  const [landed, setLanded] = useState(false)
+  useLayoutEffect(() => {
+    if (!seenKey) return
+    if (busy === 'hire' || busy === 'marker') return
+    if (localStorage.getItem(RECRUIT_SEEN) === seenKey) return
+    localStorage.setItem(RECRUIT_SEEN, seenKey)
+    setReveal((r) => ({ tier, covered: r === null }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- opens once per recruit; the tier follows below
+  }, [seenKey, busy])
+  /* The tier lands while the card waits. */
+  useLayoutEffect(() => {
+    if (tier) setReveal((r) => (r && r.tier === null ? { ...r, tier } : r))
+  }, [tier])
+  const revealLayer = (
+    <>
+      {reveal && (
+        <RecruitReveal
+          fighter={reveal.tier && revealed ? fighter : undefined}
+          tier={reveal.tier && revealed ? reveal.tier : undefined}
+          covered={reveal.covered}
+          onLanding={() => {
+            setLanded(true)
+            setReveal((r) => r && { ...r, landing: true })
+          }}
+          onClose={() => setReveal(null)}
+        />
+      )}
+      {/* Dev only, and only when asked for: localStorage.setItem('ale.devReveal', '1') */}
+      {import.meta.env.DEV && revealed && !reveal && localStorage.getItem('ale.devReveal') === '1' && (
+        <div className="rr-dev">
+          <span>Reveal · dev only · measured tier {tier ?? '…'}</span>
+          {TIER_ORDER.map((t) => (
+            <button
+              key={t}
+              type="button"
+              style={{ '--tc': TIERS[t].color } as CSSProperties}
+              onClick={() => {
+                setLanded(false)
+                setReveal({ tier: t, covered: false })
+              }}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  )
+
+  /* The tier on the recruit itself, hidden while the reveal is still showing it. */
+  const tierBadge = tier && (!reveal || reveal.landing) && (
+    <span
+      className={`rtier${landed ? ' rtier--pop' : ''}`}
+      style={{ '--c': TIERS[tier].color, '--ink': TIERS[tier].ink } as CSSProperties}
+      title={`Tier ${tier}: ${TIERS[tier].top.toLowerCase()} of all live fighters`}
+    >
+      <b>{tier}</b>
+      <span>
+        Tier {tier} · {TIERS[tier].top}
+      </span>
+    </span>
+  )
+
   if (!onTavernLand && busy === null) return <Navigate to="/map" replace />
 
   const doReveal = async () => {
@@ -409,6 +574,9 @@ export default function Tavern() {
     setError(null)
     try {
       await revealFighter(session)
+      /* Sent: the cut covers the page while the chain answers. */
+      setReveal({ tier: null, covered: false })
+      let arrived = false
       for (let i = 0; i < 8; i++) {
         await new Promise((r) => setTimeout(r, 700))
         await refreshPlayer({ force: true })
@@ -416,12 +584,52 @@ export default function Tavern() {
            access can still hold a revealed recruit from an earlier tavern. */
         const p = useGame.getState().player
         const f = p?.last_tavern_fighter
-        if (f && f.level > 0 && p.last_tavern?.land_id === landId(p.x, p.y)) break
+        if (f && f.level > 0 && p.last_tavern?.land_id === landId(p.x, p.y)) {
+          arrived = true
+          break
+        }
       }
       settle(DIRTIES.revealFighter)
-      showToast('A new recruit steps forward.')
+      if (!arrived) showToast('A new recruit steps forward.')
+      /* Nothing new came to reveal: close the waiting cut. */
+      if (!arrived) setReveal(null)
     } catch (err) {
       setError(readableError(err))
+      setReveal(null)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const doNextTavern = async () => {
+    if (!session || !next) return
+    const to = next
+    setBusy('travel')
+    setError(null)
+    setLanded(false)
+    /* Sent: the cut covers the tavern being left while the chain answers. */
+    setReveal({ tier: null, covered: false })
+    try {
+      await travelAndReveal(session, to.hops, !legend)
+      let arrived = false
+      for (let i = 0; i < 10; i++) {
+        await new Promise((r) => setTimeout(r, 700))
+        await refreshPlayer({ force: true })
+        const p = useGame.getState().player
+        const f = p?.last_tavern_fighter
+        if (p && p.planet === to.planet && p.x === to.x && p.y === to.y && f && f.level > 0 && p.last_tavern?.land_id === landId(p.x, p.y)) {
+          arrived = true
+          break
+        }
+      }
+      settle(DIRTIES.travelAndReveal)
+      if (!arrived) {
+        setReveal(null)
+        setError('The trip went through, but the network has not shown the new tavern yet. It will appear in a moment.')
+      }
+    } catch (err) {
+      setError(readableError(err))
+      setReveal(null)
     } finally {
       setBusy(null)
     }
@@ -435,6 +643,8 @@ export default function Tavern() {
     setFrozen({ tavern: player.last_tavern, fighter: player.last_tavern_fighter })
     /* Whether the hire itself went through, which decides the cleanup below. */
     let hired = false
+    /* Whether it walked on as well: then the row is the next tavern's, not empty. */
+    let travelled = false
     try {
       // The contract wants asset ids; the player picked templates. Resolve
       // one copy of each, in the same order, so the cost the contract
@@ -469,22 +679,44 @@ export default function Tavern() {
         )
       }
 
-      await hireFighter(session, assetIds, breakdown.cost)
-      hired = true
+      const to = goOn ? next : null
+      if (to) {
+        await hireAndTravel(session, assetIds, breakdown.cost, to.hops, !legend)
+        hired = true
+        travelled = true
+        /* Sent: the cut covers the tavern being left while the chain answers. */
+        setLanded(false)
+        setReveal({ tier: null, covered: false })
+        let arrived = false
+        for (let i = 0; i < 10; i++) {
+          await new Promise((r) => setTimeout(r, 700))
+          await refreshPlayer({ force: true })
+          const p = useGame.getState().player
+          const f = p?.last_tavern_fighter
+          if (p && p.planet === to.planet && p.x === to.x && p.y === to.y && f && f.level > 0 && p.last_tavern?.land_id === landId(p.x, p.y)) {
+            arrived = true
+            break
+          }
+        }
+        if (!arrived) setReveal(null)
+      } else {
+        await hireFighter(session, assetIds, breakdown.cost)
+        hired = true
 
-      // Then confirm from chain, which also picks up the spent energy.
-      for (let i = 0; i < 8; i++) {
-        await new Promise((r) => setTimeout(r, 700))
-        await refreshPlayer({ force: true })
-        if (!useGame.getState().player?.last_tavern?.land_id) break
+        // Then confirm from chain, which also picks up the spent energy.
+        for (let i = 0; i < 8; i++) {
+          await new Promise((r) => setTimeout(r, 700))
+          await refreshPlayer({ force: true })
+          if (!useGame.getState().player?.last_tavern?.land_id) break
+        }
       }
 
       /* The roster and the player row both moved, and this screen does its
          own confirming rather than going through `useAction`. */
-      settle(DIRTIES.hireFighter)
+      settle(to ? DIRTIES.hireAndTravel : DIRTIES.hireFighter)
 
       if (!marker || !before) {
-        showToast('Recruit hired. They have joined your roster.')
+        showToast(to ? `Recruit hired. On to ${to.name}.` : 'Recruit hired. They have joined your roster.')
         return
       }
 
@@ -547,7 +779,7 @@ export default function Tavern() {
        * forward yet", and offers a Reveal button in the middle of a second
        * signature.
        */
-      if (hired) {
+      if (hired && !travelled) {
         useGame.setState((state) =>
           state.player
             ? {
@@ -576,6 +808,7 @@ export default function Tavern() {
         /* The cards go back with the recruit they paid for, not before it. */
         setPicked([])
       }
+      if (travelled) setPicked([])
       /*
          Both last, because both hold the screen: `frozen` is what it draws
          and `busy` is what keeps the redirect from firing. Dropping either
@@ -790,13 +1023,20 @@ export default function Tavern() {
   if (!phone) {
     const saved = breakdown.saved
     const hireLabel =
-      busy === 'hire' ? 'Hiring' : busy === 'marker' ? 'Marking' : `Hire for ${breakdown.cost}`
+      busy === 'hire' ? 'Hiring' : busy === 'marker' ? 'Marking' : goOn ? `Hire & go on for ${hireTotal}` : `Hire for ${breakdown.cost}`
     return (
       <div className="tavern hall">
+        {revealLayer}
         <header className="hall__head">
           {/* Its name only: the map put the player here, so where is known. */}
           <h1 className="hall__title">{tavern.displayname || 'Tavern'}</h1>
           <span className="hall__sub">{revealed ? 'A recruit is waiting' : 'Nobody has stepped forward yet'}</span>
+          <span className="spacer" />
+          {/* Where the dungeon and arena keep theirs: the way out, at the top. */}
+          <div className="hall__nav">
+            {nextButton}
+            {leaveLink}
+          </div>
         </header>
 
         {error && <div className="alert alert--error">{error}</div>}
@@ -806,7 +1046,12 @@ export default function Tavern() {
           <section className="hall__stage" aria-label="The recruit">
             {revealed ? (
               <>
-                <div className="hall__scene" style={{ backgroundImage: `url('${elementBackground(fighter.element)}')` }}>
+                <div
+                  className="hall__scene"
+                  data-recruit-slot
+                  style={{ backgroundImage: `url('${elementBackground(fighter.element)}')` }}
+                >
+                  {tierBadge}
                   <GameImg
                     className="hall__art"
                     src={fighterArt(fighter)}
@@ -960,7 +1205,6 @@ export default function Tavern() {
               >
                 Best pick
               </button>
-              {leaveLink}
               {/*
                 Beside Hire, because it is a decision about the fighter being
                 hired even though it cannot travel in the same transaction: it
@@ -972,12 +1216,13 @@ export default function Tavern() {
                   <MarkerPick value={marker} onChange={setMarker} disabled={busy !== null} />
                 </span>
               )}
+              {revealed && onwardSwitch}
               <button
                 type="button"
                 className="btn btn--primary hall__hire"
                 onClick={() => void doHire()}
-                disabled={busy !== null || !revealed || !canAfford}
-                title={!revealed ? 'Reveal the recruit first' : !canAfford ? 'Not enough energy' : undefined}
+                disabled={busy !== null || !revealed || !canAffordHire}
+                title={!revealed ? 'Reveal the recruit first' : !canAffordHire ? 'Not enough energy' : goOn ? `Hire, then travel to ${next!.name} and reveal its recruit` : undefined}
               >
                 {(busy === 'hire' || busy === 'marker') && <span className="spinner" />}
                 {hireLabel}
@@ -1076,6 +1321,7 @@ export default function Tavern() {
   /* A phone: the recruit, then the discounts in a sheet, and Hire docked at the bottom. */
   return (
     <div className="tavern">
+      {revealLayer}
       <img className="tavern__art" {...artSet('bg-tavern')} alt="" />
       <div className="tavern__scrim" />
 
@@ -1086,7 +1332,7 @@ export default function Tavern() {
             <h1 className="tavern__title">{tavern.displayname || 'Tavern'}</h1>
           </div>
           <span className="spacer" />
-
+          {nextButton}
         </header>
 
         {/*
@@ -1097,17 +1343,18 @@ export default function Tavern() {
         {phone && (
           <div className="tavdock">
             {leaveLink}
+            {revealed && onwardSwitch}
             {revealed && (
               <button
                 type="button"
                 className="btn btn--primary tavdock__hire"
                 onClick={() => void doHire()}
-                disabled={busy !== null || !canAfford}
+                disabled={busy !== null || !canAffordHire}
               >
                 {(busy === 'hire' || busy === 'marker') && <span className="spinner" />}
-                {busy === 'hire' ? 'Hiring' : busy === 'marker' ? 'Marking' : 'Hire recruit'}
-                <span className={`tavdock__cost${canAfford ? '' : ' tavdock__cost--short'}`}>
-                  {breakdown.cost}
+                {busy === 'hire' ? 'Hiring' : busy === 'marker' ? 'Marking' : goOn ? 'Hire & go' : 'Hire recruit'}
+                <span className={`tavdock__cost${canAffordHire ? '' : ' tavdock__cost--short'}`}>
+                  {hireTotal}
                   <img src={asset('/assets/icons/energy.svg')} alt="energy" />
                 </span>
               </button>
@@ -1210,8 +1457,10 @@ export default function Tavern() {
                 <div className="recruithdr">
                   <div
                     className="recruithdr__art"
+                    data-recruit-slot
                     style={{ backgroundImage: `url('${elementBackground(fighter.element)}')` }}
                   >
+                    {tierBadge}
                     <GameImg
                       src={fighterArt(fighter)}
                       alt={`${fighter.classname} ${fighter.racename}`}

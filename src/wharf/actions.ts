@@ -115,6 +115,30 @@ export function revealFighter(session: Session) {
 }
 
 /**
+ * Walk to another tavern and, where the walk does not do it already, reveal
+ * its recruit: one signature.
+ *
+ * `users::travel` reveals on arrival for Legend Pass holders; everyone else
+ * gets the `reveal` in the same transaction, after the travels, so it reads
+ * the player row they have already moved. All or nothing: a reveal that
+ * fails leaves the player where they were.
+ */
+export function travelAndReveal(
+  session: Session,
+  hops: { x: number; y: number }[],
+  reveal: boolean,
+) {
+  const wallet = String(session.actor)
+  const actions: ActionInput[] = hops.map(({ x, y }) => ({
+    account: CONTRACTS.players,
+    name: 'travel',
+    data: { wallet, x, y },
+  }))
+  if (reveal) actions.push({ account: CONTRACTS.tavern, name: 'reveal', data: { wallet } })
+  return transact(session, actions)
+}
+
+/**
  * Hire the revealed fighter.
  *
  * `cost_action_points` must equal what the contract computes or it aborts with
@@ -137,6 +161,34 @@ export function hireFighter(
     },
   }
   return transact(session, [action])
+}
+
+/**
+ * Hire the revealed fighter and walk on to the next tavern: one signature.
+ *
+ * The hire runs first and empties the player's tavern; the travels then move
+ * them, and a `reveal` follows for anyone whose walk does not reveal by
+ * itself (Legend Pass holders). All or nothing, so a trip that fails takes
+ * the hire back with it and nothing is spent.
+ */
+export function hireAndTravel(
+  session: Session,
+  assetIds: string[],
+  costActionPoints: number,
+  hops: { x: number; y: number }[],
+  reveal: boolean,
+) {
+  const wallet = String(session.actor)
+  const actions: ActionInput[] = [
+    {
+      account: CONTRACTS.players,
+      name: 'hire',
+      data: { wallet, asset_ids: assetIds, cost_action_points: costActionPoints },
+    },
+    ...hops.map(({ x, y }) => ({ account: CONTRACTS.players, name: 'travel', data: { wallet, x, y } })),
+  ]
+  if (reveal) actions.push({ account: CONTRACTS.tavern, name: 'reveal', data: { wallet } })
+  return transact(session, actions)
 }
 
 /**
@@ -1255,6 +1307,8 @@ export const DIRTIES = {
   /* The tavern. `hire` empties the recruit on the player row and writes a
      new fighter. */
   revealFighter: ['player'],
+  travelAndReveal: ['player'],
+  hireAndTravel: ['player', 'fighters'],
   hireFighter: ['player', 'fighters'],
 
   /* The shop, where the daily items go on cooldown. */

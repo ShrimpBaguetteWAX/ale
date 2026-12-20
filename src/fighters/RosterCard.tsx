@@ -1,4 +1,5 @@
 import type { RosterFighter } from '@/dungeon/types'
+import { TierBadge } from '@/tier/TierBadge'
 import { markerIcon } from '@/dungeon/filters'
 import { elementRim } from '@/fight/GildedCards'
 import { GameImg } from '@/components/GameImg'
@@ -130,6 +131,8 @@ export function RosterCardFace({
           <b>{f.stats.level}</b>
         </span>
         <img className="gcard__el" src={elementIcon(f.element)} alt={f.element} />
+        {/* The tier, under the level: mirrors the marker on the other side. */}
+        <TierBadge f={f} />
         {!!f.marker && (
           <span className="rocard__mk">
             <img src={markerIcon(f.marker)} alt={f.marker} />

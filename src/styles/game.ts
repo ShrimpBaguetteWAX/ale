@@ -13,6 +13,7 @@
 import './guide.css'
 import './map.css'
 import './tavern.css'
+import './recruit-reveal.css'
 import './shop.css'
 import './market.css'
 import './fighters.css'
