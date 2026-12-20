@@ -2533,6 +2533,8 @@
     z-index: 40;
     border-radius: 18px 18px 0 0;
     border-bottom: 0;
+    /* Swiped down to close (RailSheet); the lists inside still scroll. */
+    touch-action: none;
   }
   .railpop--arenas::after,
   .railpop--mine::after,

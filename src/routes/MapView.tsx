@@ -50,6 +50,7 @@ import { readableError } from '@/wharf/errors'
 import { NUM_LOCALE } from '@/format'
 import { asset } from '@/assets'
 import { useChoreCount } from '@/chores/choreCount'
+import { RailSheet } from '@/map/RailSheet'
 
 /**
  * What the markers mean, and the one rule the map cannot show.
@@ -1530,7 +1531,7 @@ export default function MapView() {
                 )}
               </button>
               {panel === 'arenas' && (
-                <div className="mapoverlay railpop railpop--arenas">
+                <RailSheet kind="arenas" onClose={() => setPanel(null)}>
                   <ArenaOverview
                     landsByPlanet={landsByPlanet}
                     arenasByPlanet={arenasByPlanet}
@@ -1541,7 +1542,7 @@ export default function MapView() {
                     onRefresh={refreshArenas}
                     boostDecayPerHour={landsConfig?.boost_decay_per_hour ?? 0}
                   />
-                </div>
+                </RailSheet>
               )}
             </div>
             {/*
@@ -1561,9 +1562,9 @@ export default function MapView() {
                 {minesReady > 0 && <span className="maprail__badge">{minesReady}</span>}
               </button>
               {panel === 'mining' && (
-                <div className="mapoverlay railpop railpop--mine">
+                <RailSheet kind="mine" onClose={() => setPanel(null)}>
                   <MiningOverview player={player} />
-                </div>
+                </RailSheet>
               )}
             </div>
             {/*
@@ -1586,9 +1587,9 @@ export default function MapView() {
                 {levelsReady > 0 && <span className="maprail__badge">{levelsReady}</span>}
               </button>
               {panel === 'levelup' && (
-                <div className="mapoverlay railpop railpop--levelup">
+                <RailSheet kind="levelup" onClose={() => setPanel(null)}>
                   <LevelUpOverview lu={levelUp} />
-                </div>
+                </RailSheet>
               )}
             </div>
             {/*
@@ -1607,7 +1608,7 @@ export default function MapView() {
                 {ICON_GO}
               </button>
               {panel === 'travel' && (
-                <div className="mapoverlay railpop railpop--travel">
+                <RailSheet kind="travel" onClose={() => setPanel(null)}>
                   <TravelOverview
                     player={player}
                     landsByPlanet={landsByPlanet}
@@ -1618,7 +1619,7 @@ export default function MapView() {
                     onTravel={travelTo}
                     onEnter={(kind) => navigate(`/${kind}`)}
                   />
-                </div>
+                </RailSheet>
               )}
             </div>
             {claimable.length > 0 && (
